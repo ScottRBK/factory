@@ -1,5 +1,6 @@
 """Run the planning contracts against the Forgetful adapters and stateful native fakes."""
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,11 @@ from forgetful_factory.planning.adapters.forgetful.plan_store import ForgetfulPl
 from forgetful_factory.planning.adapters.forgetful.setup import ForgetfulSetup
 from forgetful_factory.planning.model import ForgetfulConnection
 
-FORGETFUL = ('#!/usr/bin/env python3\nimport json, os, sys\nfrom pathlib import Path\n'
+# Portability: the Nix build sandbox has no /usr/bin/env, so stubs must name the
+# interpreter that is actually running the tests.
+SHEBANG = f'#!{sys.executable}\n'
+
+FORGETFUL = (SHEBANG + 'import json, os, sys\nfrom pathlib import Path\n'
              'args = sys.argv[1:]\nif True:\n' + PLANNING + "    sys.exit('unsupported call')\n")
 
 
