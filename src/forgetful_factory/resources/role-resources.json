@@ -28,8 +28,8 @@
   },
   "pi-forgetful": {
     "repository": "git@github.com:ScottRBK/pi-forgetful-extension.git",
-    "revision": "d2cff4c1f49a307aea4fa7bdbd169856c4f50803",
-    "local_patch_sha256": "7476105efcf67c30161f5c68654fdfc8b37bc21d935eb29ff5832140544e7b46",
+    "revision": "365bcf39308e9ce806540a00c5f4e387da34a413",
+    "local_patch_sha256": "12c626c5a472f55002ee6826b420d7ddfbc240ddb0dcbd44a007b39f4be693aa",
     "distribution": "Authorized internal use only; no upstream license grant",
     "files": {
       "index.ts": "2202bfe1be97b9d58f381d712bd7ddbeb21459a4b18280012aebe0fcf3a8acc0",
@@ -47,7 +47,7 @@
       "src/capture-feedback.ts": "b71541a7e673a47669702f777575be4987481737fe53c22b7936c49f24c2f1e4",
       "src/capture-links.ts": "1fece3d63b76a3c9a0c39d7da17aaad04caa3f8b72a903b348508f976631bf43",
       "src/capture-merge.ts": "a6648a5999e72c5fd6cd2cf9ae90148334817611cc81ee3517518102b9219ed9",
-      "src/capture.ts": "9ca75aa25b0ac8b69eeeb9d1ff8340bdddc93035652d1bfc413c60768aca347a",
+      "src/capture.ts": "7c939d405453482d15039d7536952a11db390f9076ce49ca7b2aa736f4275fce",
       "src/concurrency.ts": "42a31beb15c5d7933336cacdf520f293fb9f5a50f0d0e139294e19dd1df93272",
       "src/config.ts": "48cc93599a367e05154cf2984960e0c7f3c72ffbb6c5d16abe8920fe2ca8807b",
       "src/contracts.ts": "d97595032c3a1633a8b5cadabad3a7dacfe6807eaa22705a89c5055e03795764",
@@ -72,7 +72,7 @@
       "src/setup.ts": "9b30099f75c355d3e468fd065c78d02e06f75acbf46700cc54658908a74dc0c7",
       "src/snapshot.ts": "8ba9c686e922413dbd0789279c51c5194360bff5e85ef2034bdd16379d724346",
       "src/source-inspection.ts": "4f66f535c39786b7026ea31c046f156ad5c68c1fbc79067227e66f054b0614fe",
-      "src/capture-limits.ts": "2e71f80b442f458a4a8e1dde6901b38a0cff2d7b8f351f5a71ac9e01b4ed2bea"
+      "src/capture-limits.ts": "f9b7951fa6aefa45e6a160187746ba3c873b4952d79d58e8fe3b5609437b86cd"
     }
   }
 }

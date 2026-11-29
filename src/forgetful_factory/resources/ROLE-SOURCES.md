@@ -24,8 +24,8 @@ Reviewed sources:
 - ScottRBK/pi-hide-tools-extension, commit `a811fd2a2fcdb2ab94bf11b4ce4d6c0c9e210029`
   (package 0.1.0). Imports Node built-ins and Pi-provided modules. No installer or network calls.
   No upstream license file was present. Source remains attributed to Scott's repository.
-- ScottRBK/pi-forgetful-extension, base `d2cff4c1f49a307aea4fa7bdbd169856c4f50803`, with
-  local patch `7476105efcf67c30161f5c68654fdfc8b37bc21d935eb29ff5832140544e7b46`. The patch
+- ScottRBK/pi-forgetful-extension, base `365bcf39308e9ce806540a00c5f4e387da34a413`, with
+  local patch `12c626c5a472f55002ee6826b420d7ddfbc240ddb0dcbd44a007b39f4be693aa`. The patch
   hash is the SHA-256 of `git diff --cached --full-index --binary` in a checkout of the base after
   copying in the 41 bundled files and running `git add -A`. See the refreshes below.
   The original 40-file runtime closure was independently approved for inert internal inclusion.
@@ -99,6 +99,39 @@ mode. Local checks need an already provisioned model cache. Review and prepare m
 5. Rebuild the zip (sorted names, deflate, 2026-01-01 timestamps, mode 0600). Update the manifest
    revision, patch hash and file hashes. Append every new hash to the history file.
 6. Run the full suite and `update --dry-run` against real factories. Record the evidence here.
+
+## 2026-11-29 pi-forgetful refresh
+
+Moved from base `d2cff4c` to `365bcf3`, one upstream commit by Scott, unsigned and pushed to
+`main` without a pull request. GitHub `main` and Scott's checkout are both at `365bcf3`. The
+runtime closure stays at the same 40 files, plus `package.json`, with the same external imports.
+Two files change: `capture-limits.ts` and `capture.ts`. `package.json`, the npm lock,
+`agentshell` and `hide-tools` bytes are unchanged.
+
+- The overlap decision and merge composition inputs give `content_length` for each memory and
+  candidate, counted in code points as Forgetful counts them. The model cannot count characters,
+  so merges near Forgetful's content limit failed after each correction.
+- Lengths are measured before redaction and saved with the overlap checkpoint, so a resumed
+  decision states the stored length.
+- The overlap decision prompt states Forgetful's published limits. When a content limit is
+  published, a merge must fit it; otherwise the model creates separate knowledge.
+- The limits are read before the model-call permission check, as for the other prompts.
+
+Runtime review: no new external imports, processes, network targets, file writes or environment
+reads. The overlap prompts use the same cached `/.well-known` limits read, once per capture pass.
+
+The old patch hash reproduced from the bundled files against `d2cff4c`. The patch applied to
+`365bcf3` with `git apply --3way` and no conflicts; the three files it adds apply directly. Its
+changed and context lines are identical; only blob hashes and hunk line numbers changed, which
+changes the patch hash.
+
+Validation: strict `tsc --noEmit`, with `factory.ts` added to the project's include list, passes.
+Upstream's 1389 tests give the same result on the patched and plain trees, test by test:
+1006 pass, 0 fail, 383 skipped. Dev dependencies came from Scott's checkout, whose package files
+match `365bcf3`; nothing was installed. Upstream's architecture script gives the same two
+findings on the old and new patched trees. The zip builder reproduced the old zip byte for byte
+before the swap. Full Factory suite: 849 passed, 14 skipped. Read-only `update --dry-run` from the
+source tree: DinoLand and dark-business each plan 2 replacements, 0 additions and 0 edited.
 
 ## 2026-11-28 pi-forgetful refresh
 

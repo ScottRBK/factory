@@ -131,6 +131,13 @@ field limits, read from `/.well-known` on the same server. One bundled file is n
 changed; the Factory patch applied without conflicts. The audit and evidence are in
 [ROLE-SOURCES.md][refresh-d2c].
 
+### pi-forgetful `365bcf3`
+
+The bundle moved to upstream `365bcf3`. The memory model now gets each memory's content length
+when it judges or composes a merge, and the overlap prompt states Forgetful's limits. Two bundled
+files changed; the Factory patch applied without conflicts. The audit and evidence are in
+[ROLE-SOURCES.md][refresh-365].
+
 ## Not done
 
 - Hosted CI for the exact commit.
@@ -146,3 +153,5 @@ changed; the Factory patch applied without conflicts. The audit and evidence are
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-11-25-pi-forgetful-refresh
 [refresh-d2c]:
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-11-28-pi-forgetful-refresh
+[refresh-365]:
+  ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-11-29-pi-forgetful-refresh
