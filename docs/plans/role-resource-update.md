@@ -138,6 +138,13 @@ when it judges or composes a merge, and the overlap prompt states Forgetful's li
 files changed; the Factory patch applied without conflicts. The audit and evidence are in
 [ROLE-SOURCES.md][refresh-365].
 
+### pi-forgetful `3a2150c`
+
+The bundle moved to upstream `3a2150c`. Capture prompts now make the model add the content
+lengths before a merge and choose create when the sum is over the limit, rewrite merges to fit,
+and cut a stated excess in one correction. Two bundled files changed; the Factory patch applied
+without conflicts. The audit and evidence are in [ROLE-SOURCES.md][refresh-3a2].
+
 ## Not done
 
 - Hosted CI for the exact commit.
@@ -155,3 +162,5 @@ files changed; the Factory patch applied without conflicts. The audit and eviden
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-11-28-pi-forgetful-refresh
 [refresh-365]:
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-11-29-pi-forgetful-refresh
+[refresh-3a2]:
+  ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-11-30-pi-forgetful-refresh

@@ -24,8 +24,8 @@ Reviewed sources:
 - ScottRBK/pi-hide-tools-extension, commit `a811fd2a2fcdb2ab94bf11b4ce4d6c0c9e210029`
   (package 0.1.0). Imports Node built-ins and Pi-provided modules. No installer or network calls.
   No upstream license file was present. Source remains attributed to Scott's repository.
-- ScottRBK/pi-forgetful-extension, base `365bcf39308e9ce806540a00c5f4e387da34a413`, with
-  local patch `12c626c5a472f55002ee6826b420d7ddfbc240ddb0dcbd44a007b39f4be693aa`. The patch
+- ScottRBK/pi-forgetful-extension, base `3a2150c991ce9ff41daeefb24d9c259e768f6b06`, with
+  local patch `69d679f06ac14b9f47785cb40f62057ef49e5bcf5bc71232069bd1ad5c44924a`. The patch
   hash is the SHA-256 of `git diff --cached --full-index --binary` in a checkout of the base after
   copying in the 41 bundled files and running `git add -A`. See the refreshes below.
   The original 40-file runtime closure was independently approved for inert internal inclusion.
@@ -99,6 +99,41 @@ mode. Local checks need an already provisioned model cache. Review and prepare m
 5. Rebuild the zip (sorted names, deflate, 2026-01-01 timestamps, mode 0600). Update the manifest
    revision, patch hash and file hashes. Append every new hash to the history file.
 6. Run the full suite and `update --dry-run` against real factories. Record the evidence here.
+
+## 2026-11-30 pi-forgetful refresh
+
+Moved from base `365bcf3` to `3a2150c`, one upstream commit by Scott, unsigned and pushed to
+`main` without a pull request. GitHub `main` and Scott's checkout are both at `3a2150c`. The
+runtime closure stays at the same 40 files, plus `package.json`, with the same external imports.
+Two files change: `capture-limits.ts` and `capture.ts`. `package.json`, the npm lock,
+`agentshell` and `hide-tools` bytes are unchanged.
+
+Live capture still merged into memories near Forgetful's content limit, and the corrections could
+not cut the result enough. The changes are prompt text only; the model still chooses each action.
+
+- Decide: a length check comes before the merge guidance. The model adds the `content_length`
+  values; when the sum is over the limit, it chooses create, also for the same subject. The
+  decision prompt now gets only the content limit, not the full field-limit list.
+- Compose: rewrite the whole memory to fit, instead of joining the texts.
+- Correction: cut the stated excess in one step. If a merge cannot fit without losing content,
+  submit a create decision with only the new knowledge.
+- Extract: name the subject in each candidate, and split a candidate that would be over the limit.
+
+Runtime review: no new external imports, processes, network targets, file writes or environment
+reads. The new prompt text uses the same cached `/.well-known` limits read.
+
+The old patch hash reproduced from the bundled files against `365bcf3`. The patch applied to
+`3a2150c` with `git apply --3way` and no conflicts. Its changed and context lines are identical;
+only blob hashes and hunk line numbers changed, which changes the patch hash.
+
+Validation: strict `tsc --noEmit`, with `factory.ts` added to the project's include list, passes.
+Upstream's 1391 tests give the same result on the patched and plain trees, test by test:
+1007 pass, 0 fail, 384 skipped. Dev dependencies came from Scott's checkout, whose package files
+match `3a2150c`; nothing was installed. Upstream's architecture script gives the same two
+findings on the old and new patched trees. The zip builder reproduced the old zip byte for byte
+before the swap.
+Full Factory suite: 849 passed, 14 skipped. Read-only `update --dry-run` from the source tree:
+DinoLand and dark-business each plan 2 replacements, 0 additions and 0 edited.
 
 ## 2026-11-29 pi-forgetful refresh
 
