@@ -1,6 +1,7 @@
 """Run the Ticketing contract against the non-GitHub fake and the GitHub adapter."""
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,9 +12,12 @@ from contracts.ticketing import FakeTicketing, TicketingContract
 from forgetful_factory.ticketing.adapters.github import GitHubTicketing
 from forgetful_factory.ticketing.model import TicketSource
 
+# Portability: the Nix build sandbox has no /usr/bin/env, so stubs must name the
+# interpreter that is actually running the tests.
+SHEBANG = f'#!{sys.executable}\n'
+
 # A stateful gh: serves the GitHub API paths the adapter reads, from a JSON state file.
-GH = r'''#!/usr/bin/env python3
-import json, os, sys
+GH = SHEBANG + r'''import json, os, sys
 from pathlib import Path
 state_path = Path(os.environ['GH_STATE'])
 state = json.loads(state_path.read_text())
