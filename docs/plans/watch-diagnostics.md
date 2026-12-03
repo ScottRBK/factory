@@ -80,7 +80,8 @@ Not changed, and why:
 
 - A link or a FIFO in place of `watch.log`: only the owner can write in the private folder.
 - Errors before the log opens, the memory notice, the controller's own trace, multi-line
-  prefixes and the clock-change date: listed in the ADR limits for Scott to decide.
+  prefixes and the clock-change date: Scott accepted them as limits on 2026-12-03. See the
+  [ADR limits](../adrs/watch-diagnostics.md#limits).
 - An AgentShell line with no line end can grow in memory, and the copy pipe is made when the log
   is off. Both need a fault that the controller does not make.
 
