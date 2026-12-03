@@ -509,7 +509,7 @@ if that temporary path is later removed. Later hosted results are in the
 
 Date: 2026-11-28. Branch `feat/discord-channel`, on top of `55f88e1`. Not committed or installed.
 
-**Problem.** In the first live Discord run on dark-business, all 6 completed plans (10, 11, 12,
+**Problem.** In the first live Discord run on a live factory, all 6 completed plans (10, 11, 12,
 13, 19 and 20) were already cleaned. Each cycle still read about 20 full plans and about 60 full
 tasks: about 80 Forgetful CLI calls of 1.3 to 2.6 s each. Plain watch reads Discord only between
 cycles, so replies waited minutes.

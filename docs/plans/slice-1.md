@@ -17,7 +17,7 @@ See [architecture](../architecture.md) for the implemented first-slice structure
 Scott approved two public test boundaries: the initialization CLI and configuration loading.
 Use TDD through those boundaries, temporary real Git repositories/files, and a substitute `gh`
 executable for the external GitHub boundary. Do not mutate live GitHub repositories in ordinary
-local tests. Live label validation in Dark Business is a separate confirmation step.
+local tests. Live label validation in a live factory is a separate confirmation step.
 
 This slice does not poll, launch agents, create Forgetful plans/worktrees, or run a background
 service. GitHub is the first work-tracking adapter behind provider-independent domain contracts.
@@ -28,7 +28,7 @@ Local validation: 31 tests passed on Python 3.12.3, including timeout and interr
 wheel-installed CLI validation passed for multiple repositories, existing-label preservation,
 repeat initialization, argument conflicts, denied access, and invalid NUL-containing settings.
 All GitHub calls in these local checks used substitute executables. They did not configure
-Dark Business, mutate live GitHub labels, or publish the package.
+a live factory, mutate live GitHub labels, or publish the package.
 
 The initial Unicode checks missed NUL characters that TOML can decode but OS APIs cannot accept.
 A public-loader regression and CLI invalid-config case reproduced the traceback before the fix;

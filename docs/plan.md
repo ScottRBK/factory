@@ -456,7 +456,7 @@ skills; do not invent factory-wide templates, retry budgets, or extra subsystems
   - Independent repository work can run in parallel; dependent work follows the plan's ordering.
 - [x] How should multi-repository epics be managed?
   - Use one umbrella GitHub issue, one feature-owner, and one shared Forgetful plan.
-  - Put the plan under the umbrella workspace's Forgetful project, such as Dark Business.
+  - Put the plan under the umbrella workspace's Forgetful project.
   - Apply the watched factory label only to the umbrella issue, not any child issues.
   - Use repo-specific implementation, review, merge, deployment, and E2E tasks within the same
     plan so Forgetful's same-plan dependencies can represent cross-repository ordering.

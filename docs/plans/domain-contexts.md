@@ -899,7 +899,7 @@ finding, fix it in code with a regression test, rebuild, and restart the trial f
 **Steps:**
 
 1. **Stop the old factory.** Ctrl-C any running DinoLand watcher, which closes the Foreman it
-   owns. Check by working directory: other factories (such as `dark-business`) run from the same
+   owns. Check by working directory: other live factories run from the same
    wheel and must not be touched. On 2026-11-23 nothing ran for DinoLand; its last watch run
    (`81de0938…`) stopped on 2026-11-17 with `cleanup_uncertain`, and no DinoLand Pi was left.
 2. **Remove the old setup, reversibly.** Move `DinoLand/.factory` to a dated backup outside the
@@ -907,7 +907,7 @@ finding, fix it in code with a regression test, rebuild, and restart the trial f
    `git branch -D`. Leave Forgetful project 13 and remote branches untouched.
 3. **Install.** Build with `uv build --out-dir <scratch folder>`, then use the README
    `uvx --refresh --from "$wheel"` form with that wheel. Record the commit and wheel SHA256.
-   **Never rebuild this repo's `dist/`:** other factories (such as `dark-business`) restart from
+   **Never rebuild this repo's `dist/`:** other live factories restart from
    that wheel path.
 4. **Set up.** Run `init` in DinoLand: share the Pi profile, choose models, reuse Forgetful
    project 13 (Scott, 2026-11-23: "its just easier"), keep execution enabled, choose a Definition
@@ -928,7 +928,7 @@ finding, fix it in code with a regression test, rebuild, and restart the trial f
 
 - Build: commit `ff5bc18`, wheel SHA256
   `9acc02c5cd13663d4075b235340e82563d4e6c481cc75735d72b0e767658c6b1`. The wheel was built in
-  `dist/` before the no-rebuild rule; dark-business runs from its uv cache copy of the same
+  `dist/` before the no-rebuild rule; the other live factory runs from its uv cache copy of the same
   commit, so it was not changed.
 - Setup: `init` with Pi profile `~/.pi/forgetful-agent`, server `http://localhost:8022/mcp`,
   project 13, label `factory`, DoD "After merge", execution enabled. Old setup backed up to

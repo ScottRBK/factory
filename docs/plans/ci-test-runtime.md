@@ -101,7 +101,7 @@ Other checks:
 - Ruff and all three import contracts pass. The wheel passes 82 checksums; its only
   `Requires-Dist` is `agent-shell-py==0.5.0`.
 - No test tmux server or Factory test process remained after any run. Two processes matching the
-  check were Scott's live `dark-business` owner and controller, which were not touched.
+  check were the owner and controller of Scott's live factory, which were not touched.
 - The Mycelium map was not regenerated. It excludes tests and this change keeps the same calls in
   the filtered test files. Mycelium 0.4.5 is no longer cached and 0.5.0 is not audited.
 

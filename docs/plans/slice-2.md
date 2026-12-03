@@ -158,7 +158,7 @@ Scott approved TDD through the public watcher command, using temporary configura
   advise retrying and using the new startup hint rather than attaching to the old session.
   The exclusive-lock test first failed on the phantom hint, then passed after startup choice and
   reporting moved inside the lease. The exit-before-send reproduction also has explicit coverage.
-- No commit, push, publication, live GitHub mutation, or Dark Business watcher launch was performed.
+- No commit, push, publication, live GitHub mutation, or live factory watcher launch was performed.
 
 ### Packaged AgentShell follow-up — 2026-10-13
 

@@ -312,7 +312,7 @@ class ChatSettingsTests(unittest.TestCase):
     def test_named_token_variable_and_env_file_paths(self):
         # Arrange
         section = (f'[discord]\nchannel_id = "{CHANNEL}"\nallowed_users = ["{USER}"]\n'
-                   'token_variable = "DARK_BUSINESS_DISCORD_TOKEN"\n')
+                   'token_variable = "TEAM_DISCORD_TOKEN"\n')
         cases = {'~/.config/factory.env': str(Path.home() / '.config/factory.env'),
                  'secrets/factory.env': str(self.workspace / 'secrets/factory.env'),
                  '/etc/factory.env': '/etc/factory.env'}
@@ -322,7 +322,7 @@ class ChatSettingsTests(unittest.TestCase):
                 config = self.load(f'env_file = "{written}"\n', section)
                 # Assert
                 self.assertEqual(config.env_file, expected)
-                self.assertEqual(config.discord.token_variable, 'DARK_BUSINESS_DISCORD_TOKEN')
+                self.assertEqual(config.discord.token_variable, 'TEAM_DISCORD_TOKEN')
 
     def test_invalid_chat_settings_are_refused(self):
         # Arrange

@@ -72,7 +72,7 @@ env_file = "~/.config/forgetful-factory/.env"   # optional; this is the default
 [discord]
 channel_id = "123456789012345678"
 allowed_users = ["234567890123456789"]
-token_variable = "DARK_BUSINESS_DISCORD_TOKEN"  # optional; default DISCORD_BOT_TOKEN
+token_variable = "TEAM_DISCORD_TOKEN"  # optional; default DISCORD_BOT_TOKEN
 ```
 
 - `env_file` is a top-level setting because it is the factory's secrets file, not a Discord
