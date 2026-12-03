@@ -8,6 +8,7 @@ import math
 import os
 import signal
 import sys
+import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -383,6 +384,41 @@ async def main(reply) -> int:
     return 0
 
 
+class CopiedStderr:
+    """Python writes to stderr also go to the watch, which keeps them in its log.
+
+    The copy never blocks or stops this process: when the watch is busy a piece of the copy is
+    lost, and when the watch has gone the copy stops. Writes by native code and by child
+    processes go to stderr only.
+    """
+
+    def __init__(self, stream, descriptor: int):
+        self.stream = stream
+        self.copy: int | None = descriptor
+        # Two threads must not both close the copy: the second close could close another file.
+        self.lock = threading.Lock()
+        os.set_blocking(descriptor, False)
+
+    def write(self, text: str) -> int:
+        written = self.stream.write(text)
+        with self.lock:
+            if self.copy is not None:
+                try:
+                    os.write(self.copy, text.encode('utf-8', 'replace'))
+                except BlockingIOError:
+                    pass
+                except OSError:
+                    os.close(self.copy)
+                    self.copy = None
+        return written
+
+    def flush(self) -> None:
+        self.stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
 if __name__ == '__main__':
     # Load the host checks first, outside any error reply: they need modules (such as ctypes)
     # that some interpreters lack, and the controller stopped at start before they moved.
@@ -396,6 +432,8 @@ if __name__ == '__main__':
             sys.exit(1)
         print('Factory AgentShell ready')
         sys.exit(0)
+    if sys.argv[1:2] == ['--copy-diagnostics']:
+        sys.stderr = CopiedStderr(sys.stderr, int(sys.argv[2]))
     # Redirect the actual stdout descriptor too: library/native prints cannot corrupt JSON lines.
     with os.fdopen(os.dup(sys.stdout.fileno()), 'w', buffering=1) as output:
         os.dup2(sys.stderr.fileno(), sys.stdout.fileno())

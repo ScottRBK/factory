@@ -25,6 +25,7 @@ from forgetful_factory.factory.services.definition_of_done import agree_definiti
 from forgetful_factory.factory.services.initialise_factory import InitialiseFactory
 from forgetful_factory.planning.model import ForgetfulConnection
 from forgetful_factory.shared.errors import FactoryError
+from forgetful_factory.shared.printable import printable
 
 
 def select_repositories(application: InitialiseFactory, workspace: Path) -> list[Path]:
@@ -216,9 +217,9 @@ def _print_models(models: list[str]) -> None:
     for index, model in enumerate(models, 1):
         group = model.partition('/')[0]
         if group != provider:
-            print(_safe_diagnostic(group) + ':')
+            print(printable(group) + ':')
             provider = group
-        print(f'  {index}. {_safe_diagnostic(model)}')
+        print(f'  {index}. {printable(model)}')
 
 
 def _select_numbered(label: str, choices: list[str] | tuple[str, ...],
@@ -226,7 +227,7 @@ def _select_numbered(label: str, choices: list[str] | tuple[str, ...],
     if show_choices:
         print(f'{label} choices:')
         for index, choice in enumerate(choices, 1):
-            print(f'  {index}. {_safe_diagnostic(choice)}')
+            print(f'  {index}. {printable(choice)}')
     answer = input(prompt if prompt is not None else f'Select {label} number: ')
     index = parse_numbered_selection(label, answer, len(choices))
     return choices[index - 1]
@@ -277,11 +278,6 @@ def _install_missing(commands: list[str]) -> None:
         raise FactoryError('Installation declined; required executable missing. '
                            'Setup is incomplete; install it and rerun init.')
     input('Complete the reviewed installation in another terminal, then press Enter to recheck: ')
-
-
-def _safe_diagnostic(message: str) -> str:
-    return ''.join(char if char.isprintable() or char == '\n' else f'\\u{ord(char):04x}'
-                   for char in message)
 
 
 def _choose_existing(args: argparse.Namespace) -> bool:
@@ -355,6 +351,7 @@ def _watch_locked(args: argparse.Namespace, workspace: Path, deadlines: Deadline
         BorrowedForemanTerminal,
     )
     from forgetful_factory.agents.adapters.agentshell.owner_client import read_state
+    from forgetful_factory.cli.watch_output import WatchOutput
     from forgetful_factory.configuration import load_configuration
     from forgetful_factory.factory.adapters.watch_status import observe_plain_watch
     from forgetful_factory.shared.watch_stop import watch_stop_scope
@@ -371,28 +368,33 @@ def _watch_locked(args: argparse.Namespace, workspace: Path, deadlines: Deadline
             raise FactoryError('Setup Foreman exists or is uncertain; use watch --start '
                                f'--workspace {shlex.quote(str(workspace))} after completing setup. '
                                'No second Foreman was launched.')
-    if terminal is None:
-        observer = observe_plain_watch(workspace, lambda error: print(
-            'Warning: watch observation unavailable: ' + _safe_diagnostic(error) +
-            '; watching continues without verified observation.', file=sys.stderr, flush=True))
-    else:
-        observer = nullcontext()
-    with observer as observation, watch_stop_scope() as stop:
-        previous_int = signal.signal(signal.SIGINT, stop.interrupt)
-        previous_term = signal.signal(signal.SIGTERM, stop.interrupt)
-        try:
-            chat = {} if args.chat_interval is None else {'chat_interval': args.chat_interval}
-            application = build_watcher(
-                args.agentshell_python, config, workspace, terminal, deadlines, observation,
-                lambda message: print('Warning: ' + _safe_diagnostic(message),
-                                      file=sys.stderr, flush=True), **chat)
-            application.run(config, workspace, args.interval, lambda: _choose_existing(args),
-                            lambda message: print(message, flush=True),
-                            lambda message: print(_safe_diagnostic(message),
-                                                  file=sys.stderr, flush=True))
-        finally:
-            signal.signal(signal.SIGTERM, previous_term)
-            signal.signal(signal.SIGINT, previous_int)
+    output = WatchOutput(workspace)
+    try:
+        if terminal is None:
+            observer = observe_plain_watch(workspace, lambda error: output.warn(
+                f'watch observation unavailable: {error}; '
+                'watching continues without verified observation.'))
+        else:
+            observer = nullcontext()
+        with observer as observation, watch_stop_scope() as stop:
+            previous_int = signal.signal(signal.SIGINT, stop.interrupt)
+            previous_term = signal.signal(signal.SIGTERM, stop.interrupt)
+            try:
+                chat = ({} if args.chat_interval is None
+                        else {'chat_interval': args.chat_interval})
+                application = build_watcher(
+                    args.agentshell_python, config, workspace, terminal, deadlines,
+                    observation, output.warn, pi_output=output.pi, **chat)
+                application.run(config, workspace, args.interval,
+                                lambda: _choose_existing(args), output.say, output.complain)
+            finally:
+                signal.signal(signal.SIGTERM, previous_term)
+                signal.signal(signal.SIGINT, previous_int)
+    except BaseException as error:
+        output.stopped(error)
+        raise
+    finally:
+        output.close()
     return 0
 
 
@@ -411,22 +413,22 @@ def _select_project(application: InitialiseFactory, connection: ForgetfulConnect
     projects = application.planning.projects(connection)
     if projects:
         for project in projects:
-            print(f"{project['id']}. {_safe_diagnostic(project['name'])}")
+            print(f"{project['id']}. {printable(project['name'])}")
         print('c. Create new project')
         answer = input('Select Forgetful project ID or c to create: ').strip()
         if answer.casefold() != 'c':
             return _listed_project_id(answer, projects)
     else:
         print('No Forgetful projects found. Create one to continue setup.')
-    name = input(f'Project name [{_safe_diagnostic(workspace.name)}]: ').strip() or workspace.name
+    name = input(f'Project name [{printable(workspace.name)}]: ').strip() or workspace.name
     if not name or len(name) > 500:
         raise FactoryError('Project name must contain 1 to 500 characters.')
-    confirm = input(f'Create Forgetful project "{_safe_diagnostic(name)}"? [y/N]: ')
+    confirm = input(f'Create Forgetful project "{printable(name)}"? [y/N]: ')
     if confirm.strip().lower() != 'y':
         raise FactoryError('Project creation cancelled; no project was created. '
                            'Setup is incomplete.')
     project_id = application.planning.create_project(connection, name)
-    print(f'Created Forgetful project {project_id}: {_safe_diagnostic(name)}')
+    print(f'Created Forgetful project {project_id}: {printable(name)}')
     return project_id
 
 
@@ -879,14 +881,14 @@ def main(deadlines: DeadlinePolicy = DeadlinePolicy()) -> int:
     except KeyboardInterrupt as error:
         message = f'Error: {args.command.capitalize()} interrupted.'
         if str(error):
-            message += ' ' + _safe_diagnostic(str(error))
+            message += ' ' + printable(str(error))
         elif args.command == 'init':
             message += (' Setup is incomplete; rerun init if no configuration was saved, '
                         'otherwise use init --finalize.')
         print(message, file=sys.stderr)
         return 130
     except (FactoryError, OSError) as error:
-        print(f'Error: {_safe_diagnostic(str(error))}', file=sys.stderr)
+        print(f'Error: {printable(str(error))}', file=sys.stderr)
         return 1
 
 

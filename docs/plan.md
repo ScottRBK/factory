@@ -92,6 +92,10 @@ DoD or prove that a model followed it. Existing factories are not automatically 
 
 ### Recent delivered changes
 
+- [Watch diagnostics](plans/watch-diagnostics.md) for issue #7: each watch keeps a private log
+  with times and error traces for 3 days. A source alerts the Foreman after
+  `alert_after_failed_polls` failed polls in a row (default 3), with a fixed cause word such as
+  `network` or `auth`.
 - Factory launcher: `FACTORY_COMMAND` is now one path,
   `.factory/runtime/foreman/forgetful-factory`, which Factory writes at each Foreman start. It
   runs the Factory that started the Foreman. The earlier value, `<python> -m forgetful_factory`,

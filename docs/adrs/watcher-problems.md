@@ -37,8 +37,9 @@ safe recovery action. A small code-to-explanation mapping supplies a plain-langu
 planning-read and uncertain-write problems have different recovery guidance. Missing identities are
 omitted. Alerts explicitly ask Foreman to discuss the problem with the user and do not authorize
 dispatch or replacement. They are not ordinary work notifications. Raw subprocess output, traceback
-text, credentials and issue bodies do not become agent-facing diagnostic messages. Operator
-reporting remains available when agent delivery fails.
+text, credentials and issue bodies do not become agent-facing diagnostic messages. A source alert
+adds only a fixed cause word that the adapter chooses ([watch diagnostics](watch-diagnostics.md)).
+Operator reporting remains available when agent delivery fails, and the watch log keeps it.
 
 Unclassified operations that may have written do not acquire permission to repeat side effects.
 They latch a pause for explicit reconciliation; known read-only recovery can retry safely.

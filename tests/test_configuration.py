@@ -237,6 +237,49 @@ CHANNEL = '123456789012345678'
 USER = '234567890123456789'
 
 
+class FailedPollSettingTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.workspace = Path(temporary.name)
+        (self.workspace / '.factory').mkdir()
+
+    def load(self, top=''):
+        (self.workspace / '.factory/factory.toml').write_text(top + VALID)
+        return load_configuration(self.workspace)
+
+    def test_the_foreman_hears_of_a_failing_source_after_three_failed_polls_by_default(self):
+        # Act
+        config = self.load()
+        # Assert
+        self.assertEqual(config.alert_after_failed_polls, 3)
+
+    def test_the_number_of_failed_polls_can_be_set(self):
+        for value in (1, 10):
+            with self.subTest(value=value):
+                # Act
+                config = self.load(f'alert_after_failed_polls = {value}\n')
+                # Assert
+                self.assertEqual(config.alert_after_failed_polls, value)
+
+    def test_a_number_that_is_not_a_whole_number_of_1_or_more_is_refused(self):
+        for value in ('0', '-2', 'true', '"3"', '2.5'):
+            with self.subTest(value=value):
+                # Act / Assert
+                with self.assertRaisesRegex(FactoryError, 'alert_after_failed_polls'):
+                    self.load(f'alert_after_failed_polls = {value}\n')
+
+    def test_a_saved_number_of_failed_polls_loads_again_unchanged(self):
+        # Arrange
+        from forgetful_factory.factory.adapters.toml_configuration import TomlConfigurationStore
+        config = self.load('alert_after_failed_polls = 5\n')
+        (self.workspace / '.factory/factory.toml').unlink()
+        # Act
+        TomlConfigurationStore(self.workspace).save(config)
+        # Assert
+        self.assertEqual(load_configuration(self.workspace), config)
+
+
 class ChatSettingsTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

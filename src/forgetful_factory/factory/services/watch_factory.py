@@ -1,6 +1,6 @@
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
 
@@ -21,7 +21,7 @@ from forgetful_factory.factory.services.cleanup_completed import CleanupComplete
 from forgetful_factory.factory.services.scaffold_issue import ScaffoldIssue
 from forgetful_factory.shared.errors import FactoryError
 from forgetful_factory.shared.watch_stop import check_watch_stop
-from forgetful_factory.ticketing.model import Ticket, TicketSource
+from forgetful_factory.ticketing.model import SourceReadError, Ticket, TicketSource
 from forgetful_factory.ticketing.ports import Ticketing
 
 
@@ -49,6 +49,8 @@ class _WatchState:
     checked: bool = False
     inventoried: bool = False
     manual_pause: bool = False
+    # Failed polls in a row for each source that is failing now.
+    source_failures: dict[TicketSource, int] = field(default_factory=dict)
 
 
 class _WorkAction(Enum):
@@ -71,7 +73,7 @@ class WatchFactory:
 
     def run(self, config: FactoryConfiguration, workspace: Path, interval: float,
             choose_existing: Callable[[], bool], report: Callable[[str], None],
-            report_error: Callable[[str], None]) -> None:
+            report_error: Callable[[str, BaseException | None], None]) -> None:
         # The CLI owns the workspace lease; watching uses the resolved configuration snapshot.
         del workspace
         report('Checking Forgetful planning access; waiting for native sign-in/refresh if '
@@ -82,7 +84,8 @@ class WatchFactory:
         self._watch(config, interval, existing, report, report_error)
 
     def _watch(self, config: FactoryConfiguration, interval: float, existing: bool,
-               report: Callable[[str], None], report_error: Callable[[str], None]) -> None:
+               report: Callable[[str], None],
+               report_error: Callable[[str, BaseException | None], None]) -> None:
         sources = tuple(dict.fromkeys(
             TicketSource(repository.work_source.provider,
                        repository.work_source.reference.casefold())
@@ -143,7 +146,7 @@ class WatchFactory:
                 finally:
                     self.terminal.close()
             except FactoryError as error:
-                report_error(str(error))
+                report_error(str(error), error)
             finally:
                 self.relay.stop(stopped_by)
 
@@ -297,7 +300,7 @@ class WatchFactory:
                       report: Callable[[str], None]) -> bool:
         shared_read_failed = False
         for source in sources:
-            issues = self._read_issues(source, config.watcher_label, alerts)
+            issues = self._read_issues(source, config, state, alerts, report)
             if issues is None:
                 continue
             if not existing and source not in state.baselined:
@@ -531,15 +534,29 @@ class WatchFactory:
         seen[issue.id] = issue.revision
         report(f'Submitted {issue.id} to Pi (submission only).')
 
-    def _read_issues(self, source: TicketSource, labels: tuple[str, ...],
-                     alerts: WatcherAlerts) -> tuple[Ticket, ...] | None:
+    def _read_issues(self, source: TicketSource, config: FactoryConfiguration,
+                     state: _WatchState, alerts: WatcherAlerts,
+                     report: Callable[[str], None]) -> tuple[Ticket, ...] | None:
         subject = f'source:{source.provider}:{source.reference}'
         try:
-            issues = self.tracking.list_open(source, labels)
+            issues = self.tracking.list_open(source, config.watcher_label)
         except FactoryError as error:
-            alerts.send(subject, FactoryError(f'{error} Will retry next poll.'), scope='source',
-                        code='source_read_failed', retry='next_poll',
-                        provider=source.provider, source=source.reference)
+            problem = FactoryError(f'{error} Will retry next poll.')
+            # The log shows the original failure's trace.
+            problem.__cause__ = error
+            failures = state.source_failures[source] = state.source_failures.get(source, 0) + 1
+            # Each failure shows on the screen. The Foreman is told once, when the failures in a
+            # row reach the set number, so a short failure such as a network blip is not sent.
+            if failures != config.alert_after_failed_polls:
+                alerts.note(subject, problem)
+                return None
+            reason = error.reason if isinstance(error, SourceReadError) else 'unknown'
+            alerts.send(subject, problem, scope='source', code='source_read_failed',
+                        retry='next_poll', provider=source.provider, source=source.reference,
+                        cause=reason)
             return None
+        if failures := state.source_failures.pop(source, 0):
+            report(f'Source {source.provider}:{source.reference} was read again after '
+                   f'{failures} failed polls.')
         alerts.clear(subject)
         return issues

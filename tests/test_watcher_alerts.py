@@ -1,5 +1,6 @@
 """Watcher alerts at the CLI, real Git and external program boundaries."""
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -38,6 +39,7 @@ class WatcherAlertTests(PlanningWatchFixture):
     def test_new_only_covers_first_success_batch_before_interrupted_recovered_intake(self):
         # Arrange: #1 is recovered work; #2 already exists at the first successful source read.
         self.seed((1,))
+        self.configure(alert_after=1)
         plan = self.planning_call('get_plan', plan_id=1)
         changed = self.issue(1, body='Changed requirements', updated_at='changed')
         old = self.issue(2, updated_at='old')
@@ -76,7 +78,7 @@ class WatcherAlertTests(PlanningWatchFixture):
     def test_other_source_first_success_baselines_before_shared_planning_pause(self):
         # Arrange: saved work retries while both sources initially fail to return issues.
         self.seed((1,))
-        self.configure(sources=('team/app', 'team/other'))
+        self.configure(sources=('team/app', 'team/other'), alert_after=1)
         plan = self.planning_call('get_plan', plan_id=1)
         changed = self.issue(1, body='Changed requirements', updated_at='changed')
         old = self.issue(1, updated_at='old',
@@ -280,10 +282,64 @@ class WatcherAlertTests(PlanningWatchFixture):
         self.assertIn('next poll', self.alerts()[0]['recovery'])
         self.assertIn('user', self.alerts()[0]['recovery'])
 
+    def test_source_alert_waits_for_the_set_number_of_failed_polls_in_a_row(self):
+        # Arrange: the Foreman hears of a source after 4 failed polls in a row.
+        self.configure(alert_after=4)
+        failure = 'TOP_SECRET HTTP 503 controlled outage'
+        eighth = PollGate(self, 'eighth')
+        self.script({'team/app': [failure, failure, failure, [[]],
+                                  failure, failure, failure, eighth.reply(failure), [[]]]})
+        process = self.start('--new-only')
+        eighth.wait(process)
+        # Assert: 3 failures, a success, then 3 more failures send no alert, but each run of
+        # failures is in the log at once.
+        self.assertEqual(self.alerts(), [])
+        log = (self.workspace / '.factory/runtime/watch/watch.log').read_text()
+        self.assertEqual(len(re.findall(r'(?m)^\S+ \S+ ERROR .*' + re.escape(failure), log)), 2,
+                         log)
+        # Act: the eighth poll is the 4th failure in a row.
+        eighth.release()
+        self.wait_until(process, lambda: len(self.alerts()) == 1)
+        self.wait_until(process, lambda: self.polls() >= 10)
+        code, output, errors = self.stop(process)
+        # Assert: each run of failures shows on the screen once, and so does its end.
+        self.assertEqual(code, 130, errors)
+        self.assertEqual(self.alerts()[0]['code'], 'source_read_failed')
+        self.assertEqual(errors.count(failure), 2, errors)
+        self.assertIn('Source github:team/app was read again after 3 failed polls.', output)
+        self.assertIn('Source github:team/app was read again after 4 failed polls.', output)
+
+    def test_source_alert_names_the_kind_of_failure_with_advice_that_fits(self):
+        cases = {
+            'network': ('error connecting to api.github.com\n'
+                        'check your internet connection or https://githubstatus.com',
+                        'could not be reached'),
+            'auth': ('gh: Bad credentials (HTTP 401)', 'refused the saved login'),
+            'unknown': ('gh: Not Found (HTTP 404)', 'check access to this source'),
+        }
+        self.configure(alert_after=1)
+        for label, (failure, advice) in cases.items():
+            with self.subTest(label=label):
+                # Arrange
+                self.terminal_log.unlink(missing_ok=True)
+                self.script({'team/app': [failure]})
+                process = self.start('--new-only')
+                # Act
+                self.wait_until(process, lambda: len(self.alerts()) == 1)
+                code, _, errors = self.stop(process)
+                # Assert: a fixed word and fixed advice; GitHub's own text stays local.
+                alert, = self.alerts()
+                self.assertEqual(code, 130, errors)
+                self.assertEqual(alert['cause'], label)
+                self.assertIn(advice, alert['recovery'])
+                self.assertIn('next poll', alert['recovery'])
+                self.assertNotIn(failure.splitlines()[0], json.dumps(alert))
+                self.assertIn(failure.splitlines()[0], errors)
+
     def test_changed_source_diagnostics_remain_local_while_alert_is_suppressed(self):
         # Arrange: two causes belong to the same agent-facing source failure episode.
-        unavailable = 'TOP_SECRET HTTP 503 controlled outage'
-        denied = 'TOP_SECRET HTTP 401 controlled authentication failure'
+        unavailable = 'gh: TOP_SECRET controlled outage (HTTP 503)'
+        denied = 'gh: TOP_SECRET controlled authentication failure (HTTP 401)'
         self.script({'team/app': [unavailable]})
         process = self.start('--new-only')
         self.wait_until(process, lambda: self.polls() >= 3 and len(self.alerts()) == 1)
@@ -302,6 +358,8 @@ class WatcherAlertTests(PlanningWatchFixture):
         self.assertEqual(errors.count(unavailable), 2, errors)
         self.assertEqual(errors.count(denied), 1, errors)
         self.assertEqual(self.alerts()[0], self.alerts()[1])
+        # The cause in the one alert is the cause when it was sent, not the later auth cause.
+        self.assertEqual(self.alerts()[0]['cause'], 'server_error')
         self.assertEqual(self._messages(), [])
         messages = [event['text'] for event in self.events() if event['kind'] == 'send']
         for marker in ('TOP_SECRET', 'HTTP 503', 'HTTP 401'):

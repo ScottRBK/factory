@@ -35,6 +35,17 @@ def _discovery_path(workspace: Path) -> Path:
     return workspace / '.factory/runtime/watch/status.json'
 
 
+def private_watch_directory(workspace: Path) -> Path:
+    """The watch's runtime folder: only its owner can read or change what is in it."""
+    directory = _discovery_path(workspace).parent
+    check_real_path(directory)
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    info = directory.stat()
+    if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
+        raise FactoryError('Watch observation directory must be private and owned.')
+    return directory
+
+
 def _endpoint(run_id: str) -> str:
     # Linux abstract sockets avoid workspace path-length limits and stale socket unlinking.
     return f'\0factory-watch-{os.getuid()}-{run_id}'
@@ -159,12 +170,7 @@ class PlainWatchObservation:
             pass
 
     def __enter__(self):
-        directory = _discovery_path(self.workspace).parent
-        check_real_path(directory)
-        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        info = directory.stat()
-        if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
-            raise FactoryError('Watch observation directory must be private and owned.')
+        private_watch_directory(self.workspace)
         self.listener = socket.socket(socket.AF_UNIX)
         try:
             self.listener.bind(_endpoint(self.state['run_id']))

@@ -8,7 +8,7 @@ How to change a factory's settings after first setup. The commands use `$wheel` 
 
 | File | What it holds |
 |---|---|
-| `.factory/factory.toml` | Factory settings: repositories, labels, Forgetful, Discord |
+| `.factory/factory.toml` | Factory settings: repositories, labels, Forgetful, Discord, alerts |
 | `.factory/agents/<role>/agent.json` | One agent's settings |
 | `.factory/definition_of_done.md` | The completion agreement |
 | `.factory/agents/foreman/forgetful.json` | Foreman's memory extension settings |
@@ -33,6 +33,24 @@ The update replaces only unedited files and never changes `.factory/agents/` or 
 An edited file stops the update; `--force` backs it up, then replaces it. When the new bundle
 changes the AgentShell lock, the update installs the locked packages from PyPI;
 `--no-install-role-runtime` skips that. See the [update ADR](adrs/role-resource-update.md).
+
+## Watch log and source alerts
+
+Each watch writes a private log, `.factory/runtime/watch/watch.log`. It has each line the watch
+shows, with its time, and the full trace of each error. It also has the warnings from AgentShell,
+such as `Agent failed: ...`. A new file starts each day; the watch keeps 3 days of files.
+
+When a source cannot be read, the screen and the log show why at once. Foreman gets an alert only
+after the same source fails 3 polls in a row. The alert has one cause word, such as `network` or
+`auth`. To change the number of failed polls, put this line before the first `[table]` in
+`.factory/factory.toml`, then restart watch:
+
+```toml
+alert_after_failed_polls = 5
+```
+
+The value must be a whole number of 1 or more. 1 alerts at the first failure. See the
+[watch diagnostics ADR](adrs/watch-diagnostics.md).
 
 ## Foreman memory
 

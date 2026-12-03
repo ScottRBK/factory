@@ -1,9 +1,12 @@
 """Ticket identity, GitHub key and source rules, and ticketing selection in composition."""
 import json
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from contracts.ticketing import FakeTicketing
 
@@ -13,7 +16,7 @@ from forgetful_factory.factory.services.factory_records import FactoryRecords
 from forgetful_factory.factory.services.scaffold_issue import worktree_name
 from forgetful_factory.shared.errors import FactoryError
 from forgetful_factory.ticketing.adapters.github import GitHubTicketing
-from forgetful_factory.ticketing.model import Ticket, TicketSource
+from forgetful_factory.ticketing.model import SourceReadError, Ticket, TicketSource
 
 
 def ticket(provider, reference, key):
@@ -143,3 +146,83 @@ class TicketingSelectionTests(unittest.TestCase):
             SimpleNamespace(work_source=TicketSource('github', 'team/app.git'))])
         with self.assertRaisesRegex(FactoryError, "Invalid GitHub work source 'team/app.git'"):
             select_ticketing(config, 30)
+
+
+FAKE_GH = '''#!/usr/bin/env python3
+import os
+import sys
+import time
+
+time.sleep(float(os.environ.get('FAKE_GH_SLEEP', '0')))
+sys.stdout.write(os.environ.get('FAKE_GH_STDOUT', ''))
+sys.stderr.write(os.environ.get('FAKE_GH_STDERR', ''))
+sys.exit(int(os.environ.get('FAKE_GH_EXIT', '1')))
+'''
+
+# What gh printed in real failures, and the label each one gets.
+GH_FAILURES = (
+    ('error connecting to api.github.com\n'
+     'check your internet connection or https://githubstatus.com\n', 'network'),
+    ('Get "https://api.github.com/repos/team/app/issues?state=open&per_page=100": '
+     'net/http: TLS handshake timeout\n', 'network'),
+    ('gh: Bad credentials (HTTP 401)\n', 'auth'),
+    ('gh: Server Error (HTTP 502)\n', 'server_error'),
+    ('gh: HTTP 503\n', 'server_error'),
+    ('unexpected end of JSON input\n', 'malformed_response'),
+    ('gh: Not Found (HTTP 404)\n', 'unknown'),
+    ('gh: HTTP 600\n', 'unknown'),
+)
+
+
+class GitHubReadFailureTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        folder = Path(temporary.name)
+        (folder / 'gh').write_text(FAKE_GH)
+        (folder / 'gh').chmod(0o700)
+        patch = mock.patch.dict(os.environ, {'PATH': f'{folder}{os.pathsep}{os.environ["PATH"]}'})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def failure(self, timeout=30, **gh):
+        with mock.patch.dict(os.environ, gh):
+            with self.assertRaises(SourceReadError) as caught:
+                GitHubTicketing(timeout).list_open(TicketSource('github', 'team/app'),
+                                                   ('factory',))
+        return caught.exception
+
+    def test_each_real_gh_failure_gets_its_label(self):
+        for stderr, label in GH_FAILURES:
+            with self.subTest(label=label, stderr=stderr):
+                # Act
+                error = self.failure(FAKE_GH_STDERR=stderr)
+                # Assert: the full text stays for the screen and the log.
+                self.assertEqual(error.reason, label)
+                self.assertIn(stderr.splitlines()[0], str(error))
+
+    def test_a_refused_or_unknown_failure_asks_for_a_gh_login_check(self):
+        # Act
+        refused = self.failure(FAKE_GH_STDERR='gh: Bad credentials (HTTP 401)\n')
+        # A missing repository or missing access, as init's access check can find.
+        unknown = self.failure(FAKE_GH_STDERR='gh: Not Found (HTTP 404)\n')
+        unreachable = self.failure(FAKE_GH_STDERR='error connecting to api.github.com\n')
+        # Assert
+        self.assertIn('Check gh auth status and access.', str(refused))
+        self.assertIn('Check gh auth status and access.', str(unknown))
+        self.assertNotIn('gh auth', str(unreachable))
+
+    def test_a_reply_that_cannot_be_read_is_a_malformed_response(self):
+        for stdout in ('not json', '{"bad": "pages"}', '[[{"number": "invalid"}]]'):
+            with self.subTest(stdout=stdout):
+                # Act
+                error = self.failure(FAKE_GH_STDOUT=stdout, FAKE_GH_EXIT='0')
+                # Assert
+                self.assertEqual(error.reason, 'malformed_response')
+
+    def test_gh_that_does_not_answer_in_time_is_a_timeout(self):
+        # Act
+        error = self.failure(timeout=0.2, FAKE_GH_SLEEP='5')
+        # Assert
+        self.assertEqual(error.reason, 'timeout')
+        self.assertIn('timed out', str(error))

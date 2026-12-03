@@ -119,7 +119,8 @@ def build_chat(config: FactoryConfiguration,
 def build_watcher(python: str, config: FactoryConfiguration, workspace: Path,
                   terminal=None, deadlines: DeadlinePolicy = DeadlinePolicy(),
                   observation=None, warn: Callable[[str], None] = _warn,
-                  chat_interval: float = CHAT_INTERVAL) -> WatchFactory:
+                  chat_interval: float = CHAT_INTERVAL,
+                  pi_output: Callable[[str], None] | None = None) -> WatchFactory:
     ticketing = select_ticketing(config, deadlines.external_command)
     if config.forgetful is None:
         raise FactoryError('Shared Forgetful settings are missing; run init in a fresh factory. '
@@ -137,7 +138,7 @@ def build_watcher(python: str, config: FactoryConfiguration, workspace: Path,
         warn('Discord works with plain watch only; this managed watcher does not use [discord].')
     terminal = terminal or AgentShellTerminal(
         python, environment, **launch, deadlines=deadlines.agentshell, host=build_host(),
-        channel=build_channel(), replies=chat is not None)
+        channel=build_channel(), replies=chat is not None, output=pi_output)
     if observation is not None:
         terminal = ObservedTerminal(terminal, observation)
     planning = ForgetfulPlanStore(workspace, config.forgetful,
