@@ -92,16 +92,21 @@ came from network failures, but each alert told the Foreman to check access.
 
 ## Limits
 
+Scott accepted these limits on 2026-12-03, after the review.
+
 - The log has the lines of the watch only. The output of the Pi session stays in tmux.
 - The log opens after the settings load. An error before that, such as a bad `--interval`, shows
-  on the screen only. The memory notice at start (`bootstrap.py`, line 133) also shows on the
-  screen only.
+  on the screen only. It shows at once, and an earlier log would make `.factory/` folders before
+  the watch knows that the folder is a factory.
+- The memory notice at start (`bootstrap.py`, line 133) shows on the screen only. Sending it to
+  the log is a small change, left for later.
 - A failure inside the AgentShell controller reaches the log as its message and the watch's trace.
-  The controller's own trace is not sent.
+  The controller's own trace is not sent; Scott chose to leave it out.
 - Only the first line of a message has the time and level. The next lines, such as the lines of
   a trace, follow it without them.
 - If the watch was stopped during a clock change, Python can choose the wrong date for the old
   file. If a file with that date is there, the old lines stay in `watch.log` with the new lines.
+  A fix needs file rotation of our own, so this is accepted.
 - HTTP 403 and 404 are `unknown`, because they can mean a missing repository or missing access.
 - Times are in local time.
 
