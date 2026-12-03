@@ -133,7 +133,7 @@ match `3a2150c`; nothing was installed. Upstream's architecture script gives the
 findings on the old and new patched trees. The zip builder reproduced the old zip byte for byte
 before the swap.
 Full Factory suite: 849 passed, 14 skipped. Read-only `update --dry-run` from the source tree:
-DinoLand and dark-business each plan 2 replacements, 0 additions and 0 edited.
+DinoLand and the second live factory each plan 2 replacements, 0 additions and 0 edited.
 
 ## 2026-11-29 pi-forgetful refresh
 
@@ -166,7 +166,8 @@ Upstream's 1389 tests give the same result on the patched and plain trees, test 
 match `365bcf3`; nothing was installed. Upstream's architecture script gives the same two
 findings on the old and new patched trees. The zip builder reproduced the old zip byte for byte
 before the swap. Full Factory suite: 849 passed, 14 skipped. Read-only `update --dry-run` from the
-source tree: DinoLand and dark-business each plan 2 replacements, 0 additions and 0 edited.
+source tree: DinoLand and the second live factory each plan 2 replacements, 0 additions and 0
+edited.
 
 ## 2026-11-28 pi-forgetful refresh
 
@@ -200,8 +201,8 @@ Upstream's 1383 tests give the same result on the patched and plain trees, test 
 match `d2cff4c`; nothing was installed. Upstream's architecture script gives the same two
 findings on the old and new patched trees (40 production modules instead of 39). The zip builder
 reproduced the old zip byte for byte before the swap. Read-only `update --dry-run` from the
-source tree, 0 edited in both: dark-business plans 1 addition and 4 replacements; DinoLand plans
-1 addition and 10 replacements, because it did not take the `d9a7c98` refresh.
+source tree, 0 edited in both: the second live factory plans 1 addition and 4 replacements;
+DinoLand plans 1 addition and 10 replacements, because it did not take the `d9a7c98` refresh.
 
 ## 2026-11-25 pi-forgetful refresh
 
@@ -233,8 +234,8 @@ nothing was installed. Upstream's architecture script gives the same findings on
 patched trees. The zip builder reproduced the old zip byte for byte before the swap. Factory's
 full suite: 761 passed, 14 skipped. With native tests on the Pi 1.6.0 SDK: 772 passed,
 3 skipped (the Ubuntu 24.04 tmux recipe). Ruff and the 7 import contracts pass. Read-only
-`update --dry-run` from the source tree, 0 edited and 0 to add in both: dark-business and
-DinoLand each plan the same 8 replacements.
+`update --dry-run` from the source tree, 0 edited and 0 to add in both: the second live
+factory and DinoLand each plan the same 8 replacements.
 
 ## 2026-11-23 managed memory settings
 
@@ -258,7 +259,7 @@ Validation: the old patch hash reproduced before the change. Strict `tsc --noEmi
 `factory.ts`, passes. Upstream's 1359 tests give the same result on the earlier and new patched
 trees: 990 pass, 0 fail, 369 skipped. Factory's full suite with native tests on the Pi 1.6.0
 SDK: 658 passed, 3 skipped. Read-only `update --dry-run`, 0 edited and 0 to add in both:
-DinoLand plans 9 replacements, dark-business 3.
+DinoLand plans 9 replacements, the second live factory 3.
 
 ## 2026-11-23 pi-forgetful refresh
 
@@ -283,7 +284,8 @@ three new tests: the near-window split, the single-record failure and the real P
 drain. Dev dependencies came from Scott's clean upstream checkout at `574a4e8`, whose package
 files match; nothing was installed. Factory's full parallel suite: 646 passed, 9 skipped; ruff
 and import contracts pass. Read-only `update --dry-run` from the built wheel, 0 edited
-and 0 to add in both: dark-business, already on `45a0b79`, plans 1 replacement; DinoLand plans 8.
+and 0 to add in both: the second live factory, already on `45a0b79`, plans 1 replacement;
+DinoLand plans 8.
 
 ## 2026-11-22 pi-forgetful refresh
 
@@ -311,8 +313,9 @@ project text. In `application/planning.ts`, upstream's new `readProject` keeps t
 Validation: strict `tsc --noEmit`, including `factory.ts`, passes. Upstream's 1356 tests give
 the same result on the patched and plain trees: 987 pass, 0 fail, 369 skipped. That includes the
 new Pi SDK test with auto-compaction off. Factory's native probes pass with the Pi 1.3.0 SDK. The
-Pi 1.4.0 pin was not probed. Read-only `update --dry-run` on DinoLand and dark-business plans 8
-replacements, 0 additions and 0 edited files each. Evidence was in this session's scratch folder.
+Pi 1.4.0 pin was not probed. Read-only `update --dry-run` on DinoLand and the second live factory
+plans 8 replacements, 0 additions and 0 edited files each. Evidence was in this session's scratch
+folder.
 
 ## Historical audits
 

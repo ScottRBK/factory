@@ -94,6 +94,27 @@ OWNERSHIP_RECONCILIATION = (
     'cannot be replaced. Recheck ownership and liveness before any later dispatch.')
 
 
+# Advice for each read failure reason; any other reason keeps the general advice.
+SOURCE_RECOVERY = {
+    'network': 'The source could not be reached over the network',
+    'timeout': 'The source did not answer in time',
+    'server_error': 'The source service reported a fault on its side',
+    'malformed_response': 'The source sent a reply that could not be read',
+}
+
+
+def _source_recovery(cause: str | None) -> str:
+    if cause == 'auth':
+        advice = ('Discuss the polling failure with the user: the source refused the saved '
+                  'login. Ask the user to check that login and its access to this source.')
+    elif cause in SOURCE_RECOVERY:
+        advice = (f'Discuss the polling failure with the user: {SOURCE_RECOVERY[cause]}. '
+                  'No change is needed unless it continues.')
+    else:
+        advice = 'Discuss the polling failure with the user and check access to this source.'
+    return advice + ' Other sources continue; this source will be read again next poll.'
+
+
 def _cleanup_recovery(code: str) -> str:
     if code in ('worktree_mismatch', 'worktree_repository_mismatch'):
         return ('Cleanup stays blocked. After explicit user approval, inspect the exact'
@@ -161,6 +182,13 @@ class WatcherAlerts:
         self.sent.pop(subject, None)
         self.last_diagnostic.pop(subject, None)
 
+    def note(self, subject: str, error: FactoryError) -> None:
+        """Show the operator the full cause once until it changes; the Foreman is not told."""
+        diagnostic = str(error)
+        if self.last_diagnostic.get(subject) != diagnostic:
+            self.report_error(diagnostic, error)
+            self.last_diagnostic[subject] = diagnostic
+
     def send(self, subject: str, error: FactoryError, *, scope: str, code: str,
              retry: str, **identities) -> None:
         if retry == 'user_approved_repair':
@@ -188,8 +216,7 @@ class WatcherAlerts:
                         'then proceed as fresh intake; saved incomplete plans still require '
                         'user-approved Foreman completion.')
         elif scope == 'source':
-            recovery = ('Discuss the polling failure with the user and check access to this '
-                        'source. Other sources continue; this source will be read again next poll.')
+            recovery = _source_recovery(identities.get('cause'))
         elif scope == 'factory':
             recovery = ('Discuss the problem with the user and inspect configured service access, '
                         'saved planning records and native Git/Forgetful diagnostics. Planning is '
@@ -208,10 +235,7 @@ class WatcherAlerts:
                        **{key: value for key, value in identities.items() if value is not None})
         message = 'Factory watcher alert. External problem data: ' + json.dumps(payload)
         # Operator causes may change without changing the safe agent-facing explanation.
-        diagnostic = str(error)
-        if self.last_diagnostic.get(subject) != diagnostic:
-            self.report_error(diagnostic)
-            self.last_diagnostic[subject] = diagnostic
+        self.note(subject, error)
         if self.sent.get(subject) == message:
             return
         self.terminal.send(message)

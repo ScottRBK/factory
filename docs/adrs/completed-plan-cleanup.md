@@ -179,7 +179,7 @@ index when none remain.
 ### Plan records and the plan-list fast path
 
 Before this change, each cycle read every full plan and the full tasks of each completed plan,
-even when all were cleaned. One dark-business cycle made about 80 Forgetful CLI calls of 1.3 to
+even when all were cleaned. One cycle of a live factory made about 80 Forgetful CLI calls of 1.3 to
 2.6 s each. Plain watch reads Discord only between cycles, so Discord replies waited minutes.
 
 A plan record holds the workspace, backend identity, plan ID and external reference. Cleanup

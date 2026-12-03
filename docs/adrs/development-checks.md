@@ -222,7 +222,8 @@ Do not add tests coupled to private helpers or internal mock calls. Write `unitt
 tests (see [test runner](#test-runner)); the architecture proof tests additionally invoke the
 development-only Import Linter command.
 Independently validate the installed package through local `uvx`.
-Live GitHub label validation in Dark Business requires separate confirmation of target repositories.
+Live GitHub label validation in a live factory requires separate confirmation of target
+repositories.
 
 Lifecycle tests need installed tmux on the runner's PATH (for example apt or Nix). They run real
 AgentShell with fake Pi in a private tmux server and isolated homes, without service or model

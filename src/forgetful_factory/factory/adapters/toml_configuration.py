@@ -6,7 +6,11 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
-from forgetful_factory.factory.model.configuration import FactoryConfiguration, from_mapping
+from forgetful_factory.factory.model.configuration import (
+    ALERT_AFTER_FAILED_POLLS,
+    FactoryConfiguration,
+    from_mapping,
+)
 from forgetful_factory.shared.errors import FactoryError
 
 
@@ -70,6 +74,8 @@ class TomlConfigurationStore:
         ]
         if configuration.env_file is not None:
             lines.append('env_file = ' + quote(configuration.env_file))
+        if configuration.alert_after_failed_polls != ALERT_AFTER_FAILED_POLLS:
+            lines.append(f'alert_after_failed_polls = {configuration.alert_after_failed_polls}')
         for repository in configuration.repository:
             lines.extend(['', '[[repository]]',
                           'local_dir = ' + quote(repository.local_dir),

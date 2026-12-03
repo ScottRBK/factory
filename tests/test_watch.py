@@ -126,6 +126,10 @@ class Terminal:
 
     async def send_text(self, text, *, submit=False):
         record('send', text=text, submit=submit)
+        if os.environ.get('WATCH_PI_STDERR'):
+            # As AgentShell reports its own failures: a library warning on stderr.
+            import logging
+            logging.getLogger('agent_shell').warning(os.environ['WATCH_PI_STDERR'])
         if os.environ.get('WATCH_PI_ECHO'):
             self.session.turns.put_nowait(text)
         if os.environ.get('WATCH_SEND_HANG'):
@@ -303,12 +307,15 @@ class WatchFixture(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         (self.bin / 'gh').write_text(GH)
 
-    def configure(self, labels=('factory',), sources=('team/app',), provider='github'):
+    def configure(self, labels=('factory',), sources=('team/app',), provider='github',
+                  alert_after=None):
         directory = self.workspace / '.factory'
         directory.mkdir(exist_ok=True)
         contents = (f'watcher_label = {json.dumps(labels)}\n'
                     'foreman_agent_file = "agents/foreman/agent.json"\n'
                     'execution_enabled = false\n')
+        if alert_after is not None:
+            contents += f'alert_after_failed_polls = {alert_after}\n'
         for index, source in enumerate(sources):
             local = self.workspace if index == 0 else self.workspace / f'repository-{index}'
             if not local.exists():
@@ -783,6 +790,7 @@ class WatchCliTests(WatchFixture):
         self.assertNotIn('github:team/app#1', ' '.join(sent))
 
     def test_malformed_reads_are_reported_and_retried_without_traceback(self):
+        self.configure(alert_after=1)
         for malformed in ({'bad': 'pages'}, [[{'number': 'invalid'}]],
                           [[self.issue(labels=(), title=4)]]):
             with self.subTest(malformed=malformed):

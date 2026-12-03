@@ -7,6 +7,9 @@ from forgetful_factory.shared.errors import FactoryError
 from forgetful_factory.shared.validation import nonblank
 from forgetful_factory.ticketing.model import TicketSource
 
+# Failed polls of one source in a row before the Foreman is told. Each failure shows at once.
+ALERT_AFTER_FAILED_POLLS = 3
+
 
 @dataclass(frozen=True)
 class FactoryConfiguration:
@@ -18,12 +21,16 @@ class FactoryConfiguration:
     # The factory's secrets file; None means the default file. Loading makes it absolute.
     env_file: str | None = None
     discord: DiscordSettings | None = None
+    alert_after_failed_polls: int = ALERT_AFTER_FAILED_POLLS
 
 
 def validate(configuration: FactoryConfiguration) -> None:
     nonblank(configuration.foreman_agent_file, 'foreman_agent_file')
     if type(configuration.execution_enabled) is not bool:
         raise FactoryError('execution_enabled must be a boolean.')
+    count = configuration.alert_after_failed_polls
+    if type(count) is not int or count < 1:
+        raise FactoryError('alert_after_failed_polls must be a whole number of 1 or more.')
     if configuration.forgetful is not None:
         configuration.forgetful.validate()
     if configuration.env_file is not None:
@@ -53,7 +60,7 @@ def from_mapping(data: dict) -> FactoryConfiguration:
                            'Replace each [repositories."path"] header with [[repository]] '
                            'in .factory/factory.toml, keeping its fields, then rerun init.')
     allowed = {'watcher_label', 'foreman_agent_file', 'execution_enabled',
-               'repository', 'forgetful', 'env_file', 'discord'}
+               'repository', 'forgetful', 'env_file', 'discord', 'alert_after_failed_polls'}
     if set(data) - allowed:
         raise FactoryError('Unknown Factory settings. Agent choices belong in agent.json, '
                            'not factory.toml; existing files were preserved.')
@@ -76,6 +83,7 @@ def from_mapping(data: dict) -> FactoryConfiguration:
         connection_from_mapping(data.get('forgetful')), data.get('execution_enabled', False),
         data.get('env_file'),
         discord_from_mapping(data['discord']) if 'discord' in data else None,
+        data.get('alert_after_failed_polls', ALERT_AFTER_FAILED_POLLS),
     )
     validate(configuration)
     return configuration

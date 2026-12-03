@@ -177,8 +177,9 @@ import or call graph.
   no domain contract or version pin. Watch checks initial completion, consent, the selected root
   definition/guidance, audited resources and native delegation depth. It does not traverse or
   fingerprint workers. It connects to Foreman, checks Forgetful planning access, restores unfinished
-  plans and polls GitHub. Access/inventory
-  failures pause planning and alert through the established connection while read-only checks retry.
+  plans and polls GitHub. Access/inventory failures pause planning and alert through the established
+  connection while read-only checks retry. Sources alert after `alert_after_failed_polls` failures
+  in a row; a private log keeps 3 days of lines ([watch diagnostics](adrs/watch-diagnostics.md)).
   `ScaffoldIssue` coordinates the `Planning` and `Worktrees` ports before terminal submission.
   Known safety failures block their plan; unrelated plans continue. Saved/blocked recovery reads
   known identities without falling back to creation. Unknown operations that may have written latch
@@ -263,8 +264,7 @@ import or call graph.
   owner; the user stops delegated workers first. `--dry-run` only reads. Agent definitions and
   data are never written. A runtime that no longer matches the AgentShell lock is installed
   from that lock unless `--no-install-role-runtime`. Removal of files that a bundle drops is
-  deferred. See the
-  [update ADR](adrs/role-resource-update.md).
+  deferred. See the [update ADR](adrs/role-resource-update.md).
 - The owner manages at most one watcher child and relays its notifications through the held
   AgentShell session. Borrowed close disconnects only that watcher. Startup events, actual process
   exit and captured terminal identity supply readiness/liveness. A pidfd, pinned to the live pane
@@ -298,10 +298,9 @@ import or call graph.
   are unchanged. This is parent-supplied policy, not Python enforcement or a global settings change.
   Repository gates remain; Codex resume limitations still require effective-policy checks.
   Implementation workers open or reuse PRs and own exact-commit CI; the owner verifies the evidence,
-  arranges
-  one independent review per repository PR and controls merge. After review, it accepts the
-  implementation agent's reported fixes when required exact-final-commit CI passes, without another
-  code-review pass.
+  arranges one independent review per repository PR and controls merge. After review, it accepts
+  the implementation agent's reported fixes when required exact-final-commit CI passes, without
+  another code-review pass.
   Required approvals and gates remain; unresolved blockers or conflicting review requirements go to
   Foreman. PR creation may precede PR-triggered CI, but implementation completion still requires
   passing checks. These remain agent instructions, not Python enforcement.
@@ -329,6 +328,7 @@ The [development-checks ADR](adrs/development-checks.md) explains enforced impor
   bounded read-only responses, live versus historical evidence and explicitly unchecked health.
 - [Watcher problems and Foreman escalation](adrs/watcher-problems.md): scoped pause-and-alert
   behaviour, approved native repair and unchanged delivery/ownership limits; follow-up in progress.
+- [Watch diagnostics](adrs/watch-diagnostics.md): 3-day private log, alert threshold, cause words.
 - [Domain contexts](plans/domain-contexts.md): approved plan to split the package into contexts
   with their own ports and adapters. All slices (0–6) and the reviews are done.
 - [Development checks](adrs/development-checks.md): Ruff, import contracts and their proof tests,
@@ -355,24 +355,24 @@ The [development-checks ADR](adrs/development-checks.md) explains enforced impor
 
 Paths below are relative to `src/forgetful_factory/`:
 
-- CLI entry: `cli/main.py`, line 851; init: line 625; project choice: line 409;
-  numbered choices: line 224; worker setup: line 569; completion/skill folders: line 584;
-  optional manual launch: line 651.
-  New-setup orchestration: line 768; memory choices: line 527; REST eligibility: line 562.
-  Public numbered parser: `cli/numbered_selection.py`, line 6; finalization: line 702 in main.
+- CLI entry: `cli/main.py`, line 853; init: line 627; project choice: line 411;
+  numbered choices: line 225; worker setup: line 571; completion/skill folders: line 586;
+  optional manual launch: line 653.
+  New-setup orchestration: line 770; memory choices: line 529; REST eligibility: line 564.
+  Public numbered parser: `cli/numbered_selection.py`, line 6; finalization: line 704 in main.
   Adapter wiring: `cli/bootstrap.py`, lines 77 and 119; ticketing registry and source checks:
-  lines 43 and 88; GitHub CLI preflight: line 127; selected root launch: line 156.
-  Tickets and port: `ticketing/model.py`, line 22; `ticketing/ports.py`, line 6. GitHub Issues:
-  `ticketing/adapters/github.py`, lines 17, 21, 92 and 111. Forge port: `forge/ports.py`, line 6;
+  lines 43 and 88; GitHub CLI preflight: line 128; selected root launch: line 157.
+  Tickets and port: `ticketing/model.py`, line 38; `ticketing/ports.py`, line 6. GitHub Issues:
+  `ticketing/adapters/github.py`, lines 49, 53, 124 and 143. Forge port: `forge/ports.py`, line 6;
   GitHub remotes and pull request URLs: `forge/adapters/github.py`, lines 8 and 19.
   Deadline policies: `cli/deadlines.py`, line 9; AgentShell deadlines: `agents/model.py`, line 139.
 - Workflows: `factory/services/initialise_factory.py`, line 37; `factory/services/watch_factory.py`,
-  line 61; private run state: line 39; `factory/services/scaffold_issue.py`, line 38.
+  line 63; private run state: line 39; `factory/services/scaffold_issue.py`, line 38.
   Standalone Foreman: `factory/services/start_foreman.py`, line 14. DoD selection, confirmation
   and deployment draft: `factory/services/definition_of_done.py`, lines 9 and 57; the agreement
   file: `factory/adapters/markdown_agreement.py`, line 7.
   Public cleanup validation: `factory/services/cleanup_marker.py`, line 15; error type: line 11.
-  Problem types and formatting: `factory/model/watcher_problems.py`, lines 119 and 151;
+  Problem types and formatting: `factory/model/watcher_problems.py`, lines 140 and 172;
   Shared identity/repository checks: `factory/services/factory_records.py`, lines 17–135;
   pre-create checks: `factory/services/scaffold_issue.py`, line 89; read-only lookup/recovery:
   lines 177 and 233; placeholder creation: line 189; worktree names: line 32.
@@ -410,8 +410,8 @@ Paths below are relative to `src/forgetful_factory/`:
   lines 18 and 46; selected guidance walk: `agents/adapters/pi/selected_skills.py`, line 31.
   `tests/test_local_skills.py` covers preservation, not native loading or discovery.
 - Model discovery: `agents/adapters/agentshell/model_catalog.py`, line 10; controller:
-  `agents/adapters/agentshell/controller.py`, line 321; host choice: line 142; child launch
-  validation: line 167; pane identity and worker pinning: `tmux_host.py` beside it, lines 9 and 28.
+  `agents/adapters/agentshell/controller.py`, line 322; host choice: line 143; child launch
+  validation: line 168; pane identity and worker pinning: `tmux_host.py` beside it, lines 9 and 28.
   Session host: `runtime/ports.py`, line 4; tmux: `runtime/adapters/tmux.py`, line 28. Channel:
   `channels/ports.py`, lines 6 and 16 (chat); terminal: `channels/adapters/terminal.py`, line 8.
   Discord: `channels/adapters/discord/link.py`, line 25, and `relay.py`, line 78; chat rules:
@@ -424,9 +424,9 @@ Paths below are relative to `src/forgetful_factory/`:
   private runtime and launcher: `agents/adapters/agentshell/foreman_runtime.py`, lines 11 and 24.
 - Lifecycle status: `factory/services/watch_status.py`, line 10; owner report:
   `agents/adapters/agentshell/owner_client.py`, line 201; plain watcher:
-  `factory/adapters/watch_status.py`, lines 87, 124, 225 and 247. Optional observer startup follows
+  `factory/adapters/watch_status.py`, lines 98, 135, 231 and 253. Optional observer startup follows
   admission; observation wraps terminal calls without changing owned/borrowed cleanup.
-- Configuration: `factory/model/configuration.py`, lines 12 and 50; Forgetful settings:
+- Configuration: `factory/model/configuration.py`, lines 15 and 57; Forgetful settings:
   `planning/model.py`, lines 13 and 72; public loader: `configuration.py`, line 9.
 - Public-boundary tests: `tests/test_init.py`, `tests/test_planning_setup.py`,
   `tests/test_planning_watch.py`, `tests/test_owner_profiles.py`, `tests/test_setup_completion.py`
@@ -445,7 +445,7 @@ Paths below are relative to `src/forgetful_factory/`:
   disposal/isolation/retry through public watch, real Git, shared namespaces and bare remotes.
   `tests/test_cleanup_review.py` checks claims/auth; receipts: set/plan records; scheduling: turns.
   `tests/test_cleanup_performance.py` checks reads, plan-list skip, batches and cancellation;
-  `tests/test_watch_stop.py` checks one-signal stop.
+  `tests/test_watch_stop.py` checks one-signal stop; `tests/test_watch_log.py` checks the log.
   `tests/test_foreman_memory_setup.py` checks opt-in, model choices and preference preservation.
   `tests/test_foreman_issue_intake.py` checks delivered label/consent guidance and preservation.
   `tests/test_factory_maintenance.py` covers selected maintenance guidance and preservation.

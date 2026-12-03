@@ -83,7 +83,7 @@ Scott asked for upstream `pi-forgetful` at `45a0b79`, which includes the compact
 - One-off lifecycle check (not committed): a factory with the previous release's 40
   `pi-forgetful` files refused Foreman, `update` replaced 8 files with agent files unchanged,
   and Foreman then started.
-- Read-only `update --dry-run` on DinoLand and dark-business: 8 to replace, 0 to add,
+- Read-only `update --dry-run` on DinoLand and the second live factory: 8 to replace, 0 to add,
   0 edited.
 
 ## Follow-ups on 2026-11-23

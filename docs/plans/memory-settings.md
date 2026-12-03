@@ -58,7 +58,7 @@ refresh when the extension adds or removes a setting, until Factory's key list m
   native tests, as in CI: 647 passed, 14 skipped. Ruff and the 3 import contracts pass.
 - The Mycelium map does not change: no production class, method or call changed.
 - Read-only `update --dry-run`, 0 edited and 0 to add in both: DinoLand plans 9 replacements,
-  dark-business 3. Both current `forgetful.json` files are valid under the new rules.
+  the second live factory 3. Both current `forgetful.json` files are valid under the new rules.
 
 ## Not verified
 

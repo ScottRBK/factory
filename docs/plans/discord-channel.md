@@ -163,7 +163,7 @@ Tests were written first and seen to fail, then the code was added.
 
 ## First live run (2026-11-28)
 
-Clyewyre Discord server, the dark-business factory, token in `CW_FACTORY_DISCORD` in the default
+A private Discord server, a live factory, the token in a named variable in the default
 `env_file`, two allowed users.
 
 - 🟢 was posted. Both allowed users got ✅, and the Foreman received `[Discord] Pmsl` and two more

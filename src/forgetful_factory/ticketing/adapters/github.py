@@ -3,15 +3,47 @@ import hashlib
 import json
 import re
 
-from forgetful_factory.shared.command import run_command
+from forgetful_factory.shared.command import CommandFailed, run_command
 from forgetful_factory.shared.errors import FactoryError
-from forgetful_factory.ticketing.model import Label, Ticket, TicketSource
+from forgetful_factory.ticketing.model import Label, SourceReadError, Ticket, TicketSource
 
 _SOURCE = re.compile(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+')
 # Issue numbers as GitHub writes them: ASCII digits, no leading zero.
 _KEY = re.compile(r'[1-9]\d*', re.ASCII)
 # What cleanup took as an issue number before keys were text: any digits, any length.
 _KEY_SHAPE = re.compile(r'[1-9]\d*')
+# gh api writes an HTTP failure as "gh: <message> (HTTP <code>)" or "gh: HTTP <code>".
+_HTTP_STATUS = re.compile(r'(?m)^gh: .*\bHTTP (\d{3})\b')
+# gh writes "error connecting to <host>" when the host name cannot be found. The other texts
+# are from real failures.
+_NETWORK = ('error connecting to ', 'TLS handshake timeout')
+_INCOMPLETE = 'unexpected end of JSON input'
+
+
+def _reason(error: Exception) -> str:
+    """A fixed word for why gh failed; the caller keeps gh's text for the operator."""
+    if isinstance(error, ValueError):
+        return 'malformed_response'
+    if not isinstance(error, CommandFailed):
+        return 'unknown'
+    if error.timed_out:
+        return 'timeout'
+    if status := _HTTP_STATUS.search(error.stderr):
+        code = int(status.group(1))
+        if code == 401:
+            return 'auth'
+        if 500 <= code <= 599:
+            return 'server_error'
+        return 'unknown'
+    if any(text in error.stderr for text in _NETWORK):
+        return 'network'
+    if _INCOMPLETE in error.stderr:
+        return 'malformed_response'
+    return 'unknown'
+
+
+def _malformed(source: TicketSource, what: str) -> SourceReadError:
+    return SourceReadError(f'GitHub {source.reference}: malformed {what}.', 'malformed_response')
 
 
 class GitHubTicketing:
@@ -57,25 +89,27 @@ class GitHubTicketing:
                                  timeout=self.command_timeout)
             return json.loads(output)
         except (FactoryError, ValueError) as error:
-            raise FactoryError(
-                f'GitHub {source.reference}{suffix}: {error}. Check gh auth status and access.'
-            ) from error
+            reason = _reason(error)
+            # A refused login, or a failure such as HTTP 404 that can mean missing access.
+            check = ' Check gh auth status and access.' if reason in ('auth', 'unknown') else ''
+            raise SourceReadError(f'GitHub {source.reference}{suffix}: {error}.{check}',
+                                  reason) from error
 
     def check_access(self, source: TicketSource) -> None:
         result = self._api(source)
         if not isinstance(result, dict) or not isinstance(result.get('full_name'), str):
-            raise FactoryError(f'GitHub {source.reference}: malformed repository JSON response.')
+            raise _malformed(source, 'repository JSON response')
 
     def list_labels(self, source: TicketSource) -> tuple[Label, ...]:
         pages = self._api(source, '/labels?per_page=100', '--paginate', '--slurp')
         if not isinstance(pages, list) or any(not isinstance(page, list) for page in pages):
-            raise FactoryError(f'GitHub {source.reference}: malformed label pages JSON.')
+            raise _malformed(source, 'label pages JSON')
         result = [item for page in pages for item in page]
         if not isinstance(result, list) or any(
             not isinstance(item, dict) or not isinstance(item.get('name'), str)
             for item in result
         ):
-            raise FactoryError(f'GitHub {source.reference}: malformed label JSON response.')
+            raise _malformed(source, 'label JSON response')
         return tuple(Label(item['name']) for item in result)
 
     def create_label(self, source: TicketSource, label: Label) -> None:
@@ -83,22 +117,20 @@ class GitHubTicketing:
                   '-f', f'name={label.name}', '-f', 'color=ededed',
                   '-f', 'description=Factory work')
         if not isinstance(result, dict) or not isinstance(result.get('name'), str):
-            raise FactoryError(
-                f'GitHub {source.reference}: malformed label creation JSON response.'
-            )
+            raise _malformed(source, 'label creation JSON response')
         if result['name'].casefold() != label.name.casefold():
             raise FactoryError(f'GitHub {source.reference}: unexpected created label name.')
 
     def list_open(self, source: TicketSource, labels: tuple[str, ...]) -> tuple[Ticket, ...]:
         pages = self._api(source, '/issues?state=open&per_page=100', '--paginate', '--slurp')
         if not isinstance(pages, list) or any(not isinstance(page, list) for page in pages):
-            raise FactoryError(f'GitHub {source.reference}: malformed issue pages JSON.')
+            raise _malformed(source, 'issue pages JSON')
         watched = {name.casefold() for name in labels}
         eligible = []
         items = [item for page in pages for item in page]
         for item in items:
             if not isinstance(item, dict):
-                raise FactoryError(f'GitHub {source.reference}: malformed issue JSON.')
+                raise _malformed(source, 'issue JSON')
             if 'pull_request' in item:
                 continue
             self._validate_issue(source, item)
@@ -130,21 +162,21 @@ class GitHubTicketing:
         if not isinstance(pages, list) or not pages or any(
             not isinstance(page, list) for page in pages
         ):
-            raise FactoryError(f'GitHub {source.reference}: malformed comment pages JSON.')
+            raise _malformed(source, 'comment pages JSON')
         result: list[tuple[int, str, str]] = []
         seen: set[int] = set()
         expected_url = f'https://api.github.com/repos/{source.reference}/issues/{number}'
         for page in pages:
             for item in page:
                 if not isinstance(item, dict):
-                    raise FactoryError(f'GitHub {source.reference}: malformed comment JSON.')
+                    raise _malformed(source, 'comment JSON')
                 url = item.get('issue_url')
                 if (not isinstance(url, str) or url.casefold() != expected_url.casefold()
                         or type(item.get('id')) is not int or item['id'] < 1
                         or item['id'] in seen or not isinstance(item.get('body'), str)
                         or not isinstance(item.get('updated_at'), str)
                         or not item['updated_at']):
-                    raise FactoryError(f'GitHub {source.reference}: malformed comment JSON.')
+                    raise _malformed(source, 'comment JSON')
                 seen.add(item['id'])
                 result.append((item['id'], item['body'], item['updated_at']))
         result.sort()
@@ -172,4 +204,4 @@ class GitHubTicketing:
                  and all(isinstance(label, dict) and isinstance(label.get('name'), str)
                          for label in item['labels']))
         if not valid:
-            raise FactoryError(f'GitHub {source.reference}: malformed issue JSON.')
+            raise _malformed(source, 'issue JSON')

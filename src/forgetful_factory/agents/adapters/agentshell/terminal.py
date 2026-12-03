@@ -2,8 +2,10 @@ import json
 import os
 import selectors
 import subprocess
+import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict
 
 from forgetful_factory.agents.adapters.agentshell.launch import CONTROLLER
@@ -21,8 +23,12 @@ class AgentShellTerminal:
                  resources: dict | None = None, prompt: str | None = None,
                  cwd: str | None = None, model: str | None = None, effort: str | None = None,
                  deadlines: AgentShellLifecycleDeadlines = AgentShellLifecycleDeadlines(), *,
-                 host: SessionHost, channel: Channel, replies: bool = False):
+                 host: SessionHost, channel: Channel, replies: bool = False,
+                 output: Callable[[str], None] | None = None):
         self.python = python
+        # Receives a copy of each line AgentShell writes to stderr, which stays on the screen.
+        self.output = output
+        self.output_reader: threading.Thread | None = None
         # Ask the controller for the Foreman's replies; they wait here until wait() returns them.
         self.replies = replies
         self.received: list[ForemanReply] = []
@@ -114,15 +120,30 @@ class AgentShellTerminal:
 
     def start(self) -> None:
         helper = CONTROLLER.resolve()
+        reader, writer = os.pipe() if self.output is not None else (None, None)
+        # Only the copy uses a pipe. Stderr itself stays this process's stderr, so AgentShell and
+        # its child processes can still write to it if this process is killed.
+        copy = () if writer is None else ('--copy-diagnostics', str(writer))
         try:
             self.process = subprocess.Popen(
-                [self.python, '-u', str(helper)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                [self.python, '-u', str(helper), *copy], stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
                 # Library diagnostics stay on stderr, separate from the protocol and user stdin.
                 stderr=None, start_new_session=True, env=self.environment,
+                pass_fds=() if writer is None else (writer,),
             )
         except OSError as error:
+            if reader is not None:
+                os.close(reader)
             raise FactoryError('Cannot run AgentShell Python; check --agentshell-python: '
                                f'{error}') from error
+        finally:
+            if writer is not None:
+                os.close(writer)
+        if reader is not None:
+            self.output_reader = threading.Thread(target=self._pass_output, args=(reader,),
+                                                  daemon=True, name='agentshell-output')
+            self.output_reader.start()
         os.set_blocking(self.process.stdin.fileno(), False)
         self._write({'cwd': self.cwd, 'model': self.model, 'effort': self.effort,
                      'session_name': self.session_name, 'resources': self.resources,
@@ -130,6 +151,11 @@ class AgentShellTerminal:
                      'host': self.host.spec(), **({'replies': True} if self.replies else {})},
                     10)
         self._read(self.deadlines.parent_ready, 'ready')
+
+    def _pass_output(self, descriptor: int) -> None:
+        with open(descriptor, 'rb') as stream:
+            for line in stream:
+                self.output(line.decode(errors='replace').rstrip('\r\n'))
 
     def send(self, message: str) -> None:
         self._write({'text': message}, 10)
@@ -171,6 +197,10 @@ class AgentShellTerminal:
                 from error
         finally:
             process.stdout.close()
+            if self.output_reader is not None:
+                # The last lines reach the log before it closes. A process that AgentShell
+                # started may keep the pipe open; the reader then ends with this process.
+                self.output_reader.join(timeout=5)
         for line in (self.buffer + output).splitlines():
             try:
                 reply = json.loads(line)

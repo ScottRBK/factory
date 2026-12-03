@@ -61,7 +61,8 @@ including closed issues; new-only startup still sends replies to recovered work.
 matches form a baseline. Known planning safety problems pause the affected plan and alert Foreman,
 while unrelated work continues. Shared read failures pause planning for safe rechecks; an operation
 that may have written latches a manual-reconciliation pause, without repeating it. Failed GitHub
-reads alert once per episode and retry on the next poll while healthy sources continue.
+reads retry on the next poll while healthy sources continue. They alert once per episode, after
+`alert_after_failed_polls` failures in a row; see [watch diagnostics](watch-diagnostics.md).
 
 GitHub revisions identify the planning fields and all issue comments, rather than issue
 `updated_at`. The adapter reads each eligible issue's paginated comments on every source poll.
@@ -129,7 +130,8 @@ Dependency changes require a pre-install audit.
 `AgentShellTerminal` starts one small controller using the selected interpreter and the installed
 controller file's absolute path. Its private line-based protocol carries launch settings,
 notification text, and submission acknowledgements. Library output goes to stderr, separate from
-that protocol. The controller owns the interactive session lifetime; keeping it in a subprocess
+that protocol. In plain watch, a second pipe copies Python stderr writes to the watch log. The
+controller owns the interactive session lifetime; keeping it in a subprocess
 also supports the optional interpreter override without mixing Python environments.
 It is an adapter detail, not a domain service or a general messaging framework.
 
