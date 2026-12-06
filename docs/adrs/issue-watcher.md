@@ -57,7 +57,8 @@ fall back to creation. The extra `epic` label defers worktrees to the owner. Ful
 metadata rules are in [issue planning](issue-planning.md). The watcher never dispatches owners.
 
 In-memory submitted revisions allow issue updates. Restart restores draft/active Factory plans,
-including closed issues; new-only startup still sends replies to recovered work. Other initial
+including closed issues; new-only startup still sends replies to recovered work. Each cycle reads
+the sources before recovery, so an open issue recovers once with its live copy. Other initial
 matches form a baseline. Known planning safety problems pause the affected plan and alert Foreman,
 while unrelated work continues. Shared read failures pause planning for safe rechecks; an operation
 that may have written latches a manual-reconciliation pause, without repeating it. Failed GitHub

@@ -14,7 +14,7 @@ Mode: exclude.
 Saved detector version: 2.
 Test paths: `tests`.
 Keep paths: none.
-Calls removed by test filtering: 6068. Type relationships removed: 126.
+Calls removed by test filtering: 6104. Type relationships removed: 126.
 
 - `tests/agentshell_support.py`: 2 source occurrences (test-path).
 - `tests/check_package.py`: 2 source occurrences (test-path).
@@ -109,7 +109,7 @@ Calls removed by test filtering: 6068. Type relationships removed: 126.
 - `tests/test_watch_status.py`: 22 source occurrences (test-path).
 - `tests/test_watch_status_review.py`: 35 source occurrences (test-path).
 - `tests/test_watch_stop.py`: 10 source occurrences (test-path).
-- `tests/test_watcher_alerts.py`: 64 source occurrences (test-path).
+- `tests/test_watcher_alerts.py`: 68 source occurrences (test-path).
 - `tests/test_watcher_cancellation.py`: 5 source occurrences (test-path).
 - `tests/test_watcher_followup.py`: 35 source occurrences (test-path).
 - `tests/test_watcher_guidance.py`: 2 source occurrences (test-path).
@@ -1148,37 +1148,38 @@ classDiagram
         -_handle_recovery_read_problem(Signature62)
         -_remember_task_ids(work: BlockedWork, task_ids: Type42) None
         -_complete_recovery(Signature63)
-        -_poll_sources(Signature64)
-        -_process_source(Signature65)
-        -_baseline_source(Signature66)
-        -_repository_for_source(Signature67)
-        -_include_pending_lookups(Signature68)
-        -_process_issues(Signature69)
+        -_read_sources(Signature64)
+        -_process_sources(Signature65)
+        -_process_source(Signature66)
+        -_baseline_source(Signature67)
+        -_repository_for_source(Signature68)
+        -_include_pending_lookups(Signature69)
+        -_process_issues(Signature70)
         -_skip_issue(issue: Ticket, state: _WatchState, attempted: set[str]) bool
-        -_process_issue(Signature70)
-        -_handle_intake_repository_problem(Signature71)
-        -_handle_intake_read_problem(Signature72)
-        -_handle_intake_scaffold_problem(Signature73)
-        -_complete_intake(Signature74)
+        -_process_issue(Signature71)
+        -_handle_intake_repository_problem(Signature72)
+        -_handle_intake_read_problem(Signature73)
+        -_handle_intake_scaffold_problem(Signature74)
+        -_complete_intake(Signature75)
         -_sole_task_id(task_ids: Type42) Type1
         -_alert_plan(alerts: WatcherAlerts, work: BlockedWork, error: ScaffoldProblem) None
-        -_submit(Signature75)
-        -_read_issues(Signature76)
+        -_submit(Signature76)
+        -_read_issues(Signature77)
     }
     class c0096["_WatchState"] {
         <<class>>
         +seen: Type6
         +baseline: Type6
         +baselined: set[TicketSource]
-        +blocked: Type75
-        +pending_lookup: Type72
-        +known: Type75
+        +blocked: Type76
+        +pending_lookup: Type73
+        +known: Type76
         +recovered: set[str]
         +pending_repositories: Type58
         +checked: bool
         +inventoried: bool
         +manual_pause: bool
-        +source_failures: Type76
+        +source_failures: Type77
     }
     class c0097["_WorkAction"] {
         <<class>>
@@ -1189,7 +1190,7 @@ classDiagram
     }
     class c0098["WatchStatus"] {
         <<class>>
-        -__init__(Signature77)
+        -__init__(Signature78)
         +plain: unknown
         +owner: unknown
         +storage: unknown
@@ -1233,7 +1234,7 @@ classDiagram
     }
     class c0104["src/forgetful_factory/planning/adapters/forgetful/connection.py"] {
         <<module>>
-        +role_environment(Signature78)
+        +role_environment(Signature79)
         -_catalog_tools(catalog: object) dict
     }
     class c0105["ForgetfulInstall"] {
@@ -1254,7 +1255,7 @@ classDiagram
     }
     class c0106["ForgetfulPlanStore"] {
         <<class>>
-        -__init__(Signature79)
+        -__init__(Signature80)
         +cli: unknown
         +connection: unknown
         +execution_enabled: unknown
@@ -1370,7 +1371,7 @@ classDiagram
     class c0120["src/forgetful_factory/shared/env_file.py"] {
         <<module>>
         +read_env_file(path: Path) Type6
-        +find_secret(name: str, env_file: Path, explicit: bool, environment: Type24) Type78
+        +find_secret(name: str, env_file: Path, explicit: bool, environment: Type24) Type79
     }
     class c0121["FactoryError"] {
         <<class>>
@@ -1381,10 +1382,10 @@ classDiagram
     }
     class c0123["src/forgetful_factory/shared/installation.py"] {
         <<module>>
-        +sync_fingerprint(inputs: Type79) str
-        +runtime_ready(runtime: Path, inputs: Type79, probe: str, term_grace: float) bool
+        +sync_fingerprint(inputs: Type80) str
+        +runtime_ready(runtime: Path, inputs: Type80, probe: str, term_grace: float) bool
         +install_environment(extra: Type8) Type6
-        +run_install(Signature80)
+        +run_install(Signature81)
         +check_uv(workspace: Path, term_grace: float) None
         +require_manager(manager: str) None
         +install_locks(directory: Path, names: Type18) str
@@ -1414,7 +1415,7 @@ classDiagram
         <<module>>
         -_close_capture_streams(process: subprocess.Popen) None
         -_terminate_owned_process(process: subprocess.Popen, term_grace: float) None
-        +run_owned(Signature81)
+        +run_owned(Signature82)
     }
     class c0128["src/forgetful_factory/shared/validation.py"] {
         <<module>>
@@ -1441,11 +1442,11 @@ classDiagram
         +could_be_key(text: str) bool
         -_api(source: TicketSource, suffix: str, #42;arguments: str) object
         +check_access(source: TicketSource) None
-        +list_labels(source: TicketSource) Type81
+        +list_labels(source: TicketSource) Type82
         +create_label(source: TicketSource, label: Label) None
-        +list_open(source: TicketSource, labels: Type18) Type71
+        +list_open(source: TicketSource, labels: Type18) Type72
         -_ticket(source: TicketSource, item: dict) Ticket
-        -_comments(source: TicketSource, number: int) Type82
+        -_comments(source: TicketSource, number: int) Type83
         -_milestone(item: object) object
         -_validate_issue(source: TicketSource, item: dict) None
     }
@@ -1487,9 +1488,9 @@ classDiagram
         +is_key(text: str) bool
         +could_be_key(text: str) bool
         +check_access(source: TicketSource) None
-        +list_labels(source: TicketSource) Type81
+        +list_labels(source: TicketSource) Type82
         +create_label(source: TicketSource, label: Label) None
-        +list_open(source: TicketSource, labels: Type18) Type71
+        +list_open(source: TicketSource, labels: Type18) Type72
     }
     class c0138["GitRepositories"] {
         <<class>>
@@ -1506,23 +1507,23 @@ classDiagram
         <<class>>
         -__init__(command_timeout: float) unknown
         +command_timeout: unknown
-        +cleanup_defaults: Type83
+        +cleanup_defaults: Type84
         +begin_cleanup_cycle() None
         +repository_identity(repository: str) str
         +target_branch(repository: str) str
         -_read_git(arguments: list[str]) str
         +inspect(repository: str, branch: str, path: str, remote: str) None
-        -_repository_entries(repository: str, remote: str) Type84
+        -_repository_entries(repository: str, remote: str) Type85
         +verify_removed(repository: str, branch: str, path: str, remote: str) None
         -_verify_removed(repository: str, branch: str, path: str, remote: str) None
         +ensure(repository: str, branch: str, path: str, recorded: bool, remote: str) None
-        -_inspect(repository: str, branch: str, path: str, recorded: bool, remote: str) Type85
-        -_validate_registered_worktree(Signature82)
+        -_inspect(repository: str, branch: str, path: str, recorded: bool, remote: str) Type86
+        -_validate_registered_worktree(Signature83)
         -_validate_registration(target: Path, branch: str, path: str, match: dict) None
         -_validate_common_directory(root: Path, target: Path, path: str) str
         -_validate_target_identity(target: Path, path: str, match: dict, expected: str) None
         +dispose(repository: str, branch: str, path: str, remote: str, target_branch: str) None
-        -_disposal_state(Signature83)
+        -_disposal_state(Signature84)
         -_validate_disposal_origin(root: Path, remote: str, path: str) None
         -_validate_disposal_path(root: Path, target: Path, repository: str, path: str) None
         -_validate_disposal_refs(root: Path, branch: str, target_branch: str, path: str) None
@@ -2002,25 +2003,25 @@ classDiagram
     c0095 ..> c0031 : _watch() calls online()
     c0095 ..> c0032 : _watch() calls stop()
     c0095 ..> c0040 : type in __init__
-    c0095 ..> c0061 : 5 relationships (see list)
+    c0095 ..> c0061 : 6 relationships (see list)
     c0095 ..> c0063 : 5 relationships (see list)
     c0095 ..> c0065 : 2 relationships (see list)
     c0095 ..> c0066 : 3 relationships (see list)
     c0095 ..> c0067 : 2 relationships (see list)
-    c0095 ..> c0069 : 29 relationships (see list)
+    c0095 ..> c0069 : 30 relationships (see list)
     c0095 ..> c0079 : 3 relationships (see list)
     c0095 ..> c0082 : 2 relationships (see list)
     c0095 ..> c0088 : _check_pending_repositories() calls check_repository()
     c0095 ..> c0091 : 5 relationships (see list)
     c0095 ..> c0094 : 13 relationships (see list)
-    c0095 ..> c0095 : 35 relationships (see list)
-    c0095 ..> c0096 : 20 relationships (see list)
+    c0095 ..> c0095 : 36 relationships (see list)
+    c0095 ..> c0096 : 21 relationships (see list)
     c0095 ..> c0097 : 2 relationships (see list)
     c0095 ..> c0121 : _read_issues() constructs FactoryError
     c0095 ..> c0130 : 3 relationships (see list)
     c0095 ..> c0131 : _read_issues() calls list_open()
-    c0095 ..> c0135 : 13 relationships (see list)
-    c0095 ..> c0136 : 7 relationships (see list)
+    c0095 ..> c0135 : 15 relationships (see list)
+    c0095 ..> c0136 : 8 relationships (see list)
     c0095 ..> c0137 : type in __init__
     c0096 --> c0063 : field pending_repositories
     c0096 --> c0094 : 2 relationships (see list)
@@ -3575,8 +3576,9 @@ classDiagram
 - c0095 ..> c0031: `_watch() calls online()`
 - c0095 ..> c0032: `_watch() calls stop()`
 - c0095 ..> c0040: `type in __init__`
-- c0095 ..> c0061: `type in _poll_sources`
+- c0095 ..> c0061: `type in _process_sources`
 - c0095 ..> c0061: `type in _read_issues`
+- c0095 ..> c0061: `type in _read_sources`
 - c0095 ..> c0061: `type in _repository_for_source`
 - c0095 ..> c0061: `type in _watch`
 - c0095 ..> c0061: `type in run`
@@ -3613,11 +3615,12 @@ classDiagram
 - c0095 ..> c0069: `type in _handle_recovery_read_problem`
 - c0095 ..> c0069: `type in _handle_recovery_repository_problem`
 - c0095 ..> c0069: `type in _load_inventory`
-- c0095 ..> c0069: `type in _poll_sources`
 - c0095 ..> c0069: `type in _process_issue`
 - c0095 ..> c0069: `type in _process_issues`
 - c0095 ..> c0069: `type in _process_source`
+- c0095 ..> c0069: `type in _process_sources`
 - c0095 ..> c0069: `type in _read_issues`
+- c0095 ..> c0069: `type in _read_sources`
 - c0095 ..> c0069: `type in _recover_blocked`
 - c0095 ..> c0069: `type in _recover_work`
 - c0095 ..> c0069: `type in _remember_inventory_candidate`
@@ -3655,10 +3658,6 @@ classDiagram
 - c0095 ..> c0095: `_handle_recovery_repository_problem() calls _alert_plan()`
 - c0095 ..> c0095: `_handle_recovery_repository_problem() calls _remember_task_ids()`
 - c0095 ..> c0095: `_load_inventory() calls _remember_inventory_candidate()`
-- c0095 ..> c0095: `_poll_sources() calls _baseline_source()`
-- c0095 ..> c0095: `_poll_sources() calls _process_source()`
-- c0095 ..> c0095: `_poll_sources() calls _read_issues()`
-- c0095 ..> c0095: `_poll_sources() calls _repository_for_source()`
 - c0095 ..> c0095: `_process_issue() calls _complete_intake()`
 - c0095 ..> c0095: `_process_issue() calls _handle_intake_read_problem()`
 - c0095 ..> c0095: `_process_issue() calls _handle_intake_repository_problem()`
@@ -3667,6 +3666,10 @@ classDiagram
 - c0095 ..> c0095: `_process_issues() calls _skip_issue()`
 - c0095 ..> c0095: `_process_source() calls _include_pending_lookups()`
 - c0095 ..> c0095: `_process_source() calls _process_issues()`
+- c0095 ..> c0095: `_process_sources() calls _process_source()`
+- c0095 ..> c0095: `_process_sources() calls _repository_for_source()`
+- c0095 ..> c0095: `_read_sources() calls _baseline_source()`
+- c0095 ..> c0095: `_read_sources() calls _read_issues()`
 - c0095 ..> c0095: `_recover_blocked() calls _recover_work()`
 - c0095 ..> c0095: `_recover_work() calls _alert_plan()`
 - c0095 ..> c0095: `_recover_work() calls _complete_recovery()`
@@ -3677,7 +3680,8 @@ classDiagram
 - c0095 ..> c0095: `_watch() calls _check_pending_repositories()`
 - c0095 ..> c0095: `_watch() calls _check_planning_access()`
 - c0095 ..> c0095: `_watch() calls _load_inventory()`
-- c0095 ..> c0095: `_watch() calls _poll_sources()`
+- c0095 ..> c0095: `_watch() calls _process_sources()`
+- c0095 ..> c0095: `_watch() calls _read_sources()`
 - c0095 ..> c0095: `_watch() calls _recover_blocked()`
 - c0095 ..> c0095: `run() calls _watch()`
 - c0095 ..> c0096: `_watch() constructs _WatchState`
@@ -3691,11 +3695,12 @@ classDiagram
 - c0095 ..> c0096: `type in _handle_intake_scaffold_problem`
 - c0095 ..> c0096: `type in _handle_recovery_repository_problem`
 - c0095 ..> c0096: `type in _load_inventory`
-- c0095 ..> c0096: `type in _poll_sources`
 - c0095 ..> c0096: `type in _process_issue`
 - c0095 ..> c0096: `type in _process_issues`
 - c0095 ..> c0096: `type in _process_source`
+- c0095 ..> c0096: `type in _process_sources`
 - c0095 ..> c0096: `type in _read_issues`
+- c0095 ..> c0096: `type in _read_sources`
 - c0095 ..> c0096: `type in _recover_blocked`
 - c0095 ..> c0096: `type in _recover_work`
 - c0095 ..> c0096: `type in _remember_inventory_candidate`
@@ -3717,15 +3722,18 @@ classDiagram
 - c0095 ..> c0135: `type in _process_issue`
 - c0095 ..> c0135: `type in _process_issues`
 - c0095 ..> c0135: `type in _process_source`
+- c0095 ..> c0135: `type in _process_sources`
 - c0095 ..> c0135: `type in _read_issues`
+- c0095 ..> c0135: `type in _read_sources`
 - c0095 ..> c0135: `type in _skip_issue`
 - c0095 ..> c0135: `type in _submit`
 - c0095 ..> c0136: `_watch() constructs TicketSource`
 - c0095 ..> c0136: `type in _baseline_source`
 - c0095 ..> c0136: `type in _include_pending_lookups`
-- c0095 ..> c0136: `type in _poll_sources`
 - c0095 ..> c0136: `type in _process_source`
+- c0095 ..> c0136: `type in _process_sources`
 - c0095 ..> c0136: `type in _read_issues`
+- c0095 ..> c0136: `type in _read_sources`
 - c0095 ..> c0136: `type in _repository_for_source`
 - c0095 ..> c0137: `type in __init__`
 - c0096 --> c0063: `field pending_repositories`
@@ -4108,23 +4116,24 @@ classDiagram
 - Type67: `Callable[[], bool]`
 - Type68: `Callable[[str, BaseException | None], None]`
 - Type69: `tuple[set[str], bool]`
-- Type70: `tuple[TicketSource, ...]`
-- Type71: `tuple[Ticket, ...]`
-- Type72: `dict[str, Ticket]`
-- Type73: `BlockedWork | None`
-- Type74: `tuple[Ticket, ...] | None`
-- Type75: `dict[str, BlockedWork]`
-- Type76: `dict[TicketSource, int]`
-- Type77: `Callable[[], dict | None]`
-- Type78: `tuple[str | None, str | None]`
-- Type79: `tuple[Path, ...]`
-- Type80: `float | None`
-- Type81: `tuple[Label, ...]`
-- Type82: `list[tuple[int, str, str]]`
-- Type83: `dict[str, list[str] | FactoryError]`
-- Type84: `tuple[Path, list[dict]]`
-- Type85: `tuple[Path, Path] | None`
-- Type86: `tuple[Path, Path, dict | None]`
+- Type70: `dict[TicketSource, tuple[Ticket, ...]]`
+- Type71: `tuple[TicketSource, ...]`
+- Type72: `tuple[Ticket, ...]`
+- Type73: `dict[str, Ticket]`
+- Type74: `BlockedWork | None`
+- Type75: `tuple[Ticket, ...] | None`
+- Type76: `dict[str, BlockedWork]`
+- Type77: `dict[TicketSource, int]`
+- Type78: `Callable[[], dict | None]`
+- Type79: `tuple[str | None, str | None]`
+- Type80: `tuple[Path, ...]`
+- Type81: `float | None`
+- Type82: `tuple[Label, ...]`
+- Type83: `list[tuple[int, str, str]]`
+- Type84: `dict[str, list[str] | FactoryError]`
+- Type85: `tuple[Path, list[dict]]`
+- Type86: `tuple[Path, Path] | None`
+- Type87: `tuple[Path, Path, dict | None]`
 
 ## Signature key
 
@@ -4266,48 +4275,51 @@ classDiagram
   alerts: WatcherAlerts) None`
 - Signature63: `-_complete_recovery(subject: str, work: BlockedWork, result: tuple[Ticket, dict] |
   None, state: _WatchState, alerts: WatcherAlerts, report: Callable[[str], None]) None`
-- Signature64: `-_poll_sources(sources: tuple[TicketSource, ...], config: FactoryConfiguration,
-  existing: bool, state: _WatchState, attempted: set[str], alerts: WatcherAlerts, report:
+- Signature64: `-_read_sources(sources: tuple[TicketSource, ...], config: FactoryConfiguration,
+  existing: bool, state: _WatchState, alerts: WatcherAlerts, report: Callable[[str], None])
+  dict[TicketSource, tuple[Ticket, ...]]`
+- Signature65: `-_process_sources(current: dict[TicketSource, tuple[Ticket, ...]], config:
+  FactoryConfiguration, state: _WatchState, attempted: set[str], alerts: WatcherAlerts, report:
   Callable[[str], None]) bool`
-- Signature65: `-_process_source(source: TicketSource, issues: tuple[Ticket, ...], repository:
+- Signature66: `-_process_source(source: TicketSource, issues: tuple[Ticket, ...], repository:
   RepositoryReference, state: _WatchState, attempted: set[str], alerts: WatcherAlerts, report:
   Callable[[str], None]) bool`
-- Signature66: `-_baseline_source(source: TicketSource, issues: tuple[Ticket, ...], state:
+- Signature67: `-_baseline_source(source: TicketSource, issues: tuple[Ticket, ...], state:
   _WatchState, report: Callable[[str], None]) None`
-- Signature67: `-_repository_for_source(config: FactoryConfiguration, source: TicketSource)
+- Signature68: `-_repository_for_source(config: FactoryConfiguration, source: TicketSource)
   RepositoryReference`
-- Signature68: `-_include_pending_lookups(source: TicketSource, current: dict[str, Ticket],
+- Signature69: `-_include_pending_lookups(source: TicketSource, current: dict[str, Ticket],
   pending_lookup: dict[str, Ticket]) None`
-- Signature69: `-_process_issues(issues: tuple[Ticket, ...], eligible: set[str], repository:
+- Signature70: `-_process_issues(issues: tuple[Ticket, ...], eligible: set[str], repository:
   RepositoryReference, state: _WatchState, attempted: set[str], alerts: WatcherAlerts, report:
   Callable[[str], None]) bool`
-- Signature70: `-_process_issue(issue: Ticket, eligible: set[str], repository: RepositoryReference,
+- Signature71: `-_process_issue(issue: Ticket, eligible: set[str], repository: RepositoryReference,
   state: _WatchState, alerts: WatcherAlerts, report: Callable[[str], None]) _WorkAction`
-- Signature71: `-_handle_intake_repository_problem(issue: Ticket, repository: RepositoryReference,
+- Signature72: `-_handle_intake_repository_problem(issue: Ticket, repository: RepositoryReference,
   error: RepositoryProblem, state: _WatchState, alerts: WatcherAlerts) None`
-- Signature72: `-_handle_intake_read_problem(issue: Ticket, error: ScaffoldReadProblem, state:
+- Signature73: `-_handle_intake_read_problem(issue: Ticket, error: ScaffoldReadProblem, state:
   _WatchState, alerts: WatcherAlerts) None`
-- Signature73: `-_handle_intake_scaffold_problem(issue: Ticket, error: ScaffoldProblem, state:
+- Signature74: `-_handle_intake_scaffold_problem(issue: Ticket, error: ScaffoldProblem, state:
   _WatchState, alerts: WatcherAlerts) None`
-- Signature74: `-_complete_intake(issue: Ticket, scaffold: dict | None, work: BlockedWork | None,
+- Signature75: `-_complete_intake(issue: Ticket, scaffold: dict | None, work: BlockedWork | None,
   state: _WatchState, alerts: WatcherAlerts, report: Callable[[str], None]) None`
-- Signature75: `-_submit(issue: Ticket, scaffold: dict | None, seen: dict[str, str], report:
+- Signature76: `-_submit(issue: Ticket, scaffold: dict | None, seen: dict[str, str], report:
   Callable[[str], None], recovered: bool) None`
-- Signature76: `-_read_issues(source: TicketSource, config: FactoryConfiguration, state:
+- Signature77: `-_read_issues(source: TicketSource, config: FactoryConfiguration, state:
   _WatchState, alerts: WatcherAlerts, report: Callable[[str], None]) tuple[Ticket, ...] | None`
-- Signature77: `-__init__(plain: Callable[[], dict | None], owner: PersistentForeman, storage:
+- Signature78: `-__init__(plain: Callable[[], dict | None], owner: PersistentForeman, storage:
   ConfigurationStore, team: AgentTeam) unknown`
-- Signature78: `+role_environment(workspace: Path, connection: ForgetfulConnection, pi_home: str |
+- Signature79: `+role_environment(workspace: Path, connection: ForgetfulConnection, pi_home: str |
   None, hidden: Iterable[str]) dict[str, str]`
-- Signature79: `-__init__(workspace: Path, connection: ForgetfulConnection, execution_enabled: bool,
+- Signature80: `-__init__(workspace: Path, connection: ForgetfulConnection, execution_enabled: bool,
   term_grace: float) unknown`
-- Signature80: `+run_install(args: list[str], cwd: Path, term_grace: float, interactive: bool,
+- Signature81: `+run_install(args: list[str], cwd: Path, term_grace: float, interactive: bool,
   extra_env: dict[str, str] | None) str`
-- Signature81: `+run_owned(args: list[str], cwd: Path, env: dict[str, str], login: bool, timeout:
+- Signature82: `+run_owned(args: list[str], cwd: Path, env: dict[str, str], login: bool, timeout:
   float | None, term_grace: float) str`
-- Signature82: `-_validate_registered_worktree(root: Path, target: Path, branch: str, path: str,
+- Signature83: `-_validate_registered_worktree(root: Path, target: Path, branch: str, path: str,
   match: dict) None`
-- Signature83: `-_disposal_state(repository: str, branch: str, path: str, remote: str,
+- Signature84: `-_disposal_state(repository: str, branch: str, path: str, remote: str,
   target_branch: str) tuple[Path, Path, dict | None]`
 
 ## Extraction warnings

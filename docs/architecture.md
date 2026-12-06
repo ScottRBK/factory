@@ -176,9 +176,10 @@ import or call graph.
   before connecting either owned or borrowed Foreman delivery. This adapter-owned prerequisite adds
   no domain contract or version pin. Watch checks initial completion, consent, the selected root
   definition/guidance, audited resources and native delegation depth. It does not traverse or
-  fingerprint workers. It connects to Foreman, checks Forgetful planning access, restores unfinished
-  plans and polls GitHub. Access/inventory failures pause planning and alert through the established
-  connection while read-only checks retry. Sources alert after `alert_after_failed_polls` failures
+  fingerprint workers. It connects to Foreman, checks Forgetful planning access, reads GitHub,
+  restores unfinished plans (with the live copy of an open issue), then takes new issues.
+  Access/inventory failures pause planning and alert through the established connection while
+  read-only checks retry. Sources alert after `alert_after_failed_polls` failures
   in a row; a private log keeps 3 days of lines ([watch diagnostics](adrs/watch-diagnostics.md)).
   `ScaffoldIssue` coordinates the `Planning` and `Worktrees` ports before terminal submission.
   Known safety failures block their plan; unrelated plans continue. Saved/blocked recovery reads
@@ -190,10 +191,11 @@ import or call graph.
   separate in memory; a later issue edit or read failure must not discard known IDs. A failed pure
   lookup can retry before any write, but finding a saved plan routes to read-only recovery. There
   is no persistent queue or approval ledger; Python does not claim to verify human approval.
-  Private stages now separate repository/access checks, inventory, blocked recovery and source
-  intake. One run-scoped record keeps the distinct maps and flags; a local enum communicates
-  continue/read-pause/manual-pause outcomes. Submission stays outside recoverable-operation
-  exception handlers, so failed delivery still terminates rather than entering a retry loop.
+  Private stages now separate repository/access checks, inventory, source reads, blocked recovery
+  and source intake. One run-scoped record keeps the distinct maps and flags; a local enum
+  communicates continue/read-pause/manual-pause outcomes. Submission stays outside
+  recoverable-operation exception handlers, so failed delivery still terminates rather than
+  entering a retry loop.
 - Every cycle, including startup, `CleanupCompleted` reads the complete native plan list, apart
   from issue polling, recovery and intake pauses. Full plans are read only if a listed completed
   plan has no plan record. Only full valid completed plans and mappings authorize disposal. Shared
@@ -477,13 +479,11 @@ Paths below are relative to `src/forgetful_factory/`:
   See validation records for which native and autonomous-agent behaviors were actually tested.
 ## Using the detailed map
 The generated [Mycelium map](assets/mycelium_class_diagram.md) is supporting detail. Do not load
-it in full by default. Mycelium 0.4.5 refreshed the current source map with full member detail;
-tests are excluded with `--test-path tests`. Boxes include modules; the map header records
-test-filtering counts. This refresh reuses the cached, previously audited exporter without installs.
-Its wheel/component audit retains native-library advisory limits for this local, trusted-source run;
-no runtime dependency changed. This CLI has no `--detail` flag; its default retains full
-signatures and relationship lists. Same-map repeat exports match byte-for-byte. Bundled third-party
-archives are not expanded by this map.
+it in full by default. Mycelium 0.5.0 refreshed the current source map with `--detail full`;
+tests are excluded with `--tests exclude --test-path tests`. Boxes include modules; the map header
+records test-filtering counts. The refresh ran the cached 0.5.0 exporter offline, without installs;
+no supply-chain audit of 0.5.0 is recorded (the earlier audit covered 0.4.5). No runtime dependency
+changed. Same-map repeat exports match byte-for-byte. Bundled archives are not expanded by the map.
 
 - Find declarations in the source index, reading that index in chunks if needed.
 - Search diagram identifiers and read bounded ranges for relevant connections.
