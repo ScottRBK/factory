@@ -113,9 +113,9 @@ DoD or prove that a model followed it. Existing factories are not automatically 
 - [Role-resource update](plans/role-resource-update.md) adds `forgetful-factory update` for
   issue #4. It replaces unedited bundled resources from earlier releases, refuses edited files
   unless `--force` backs them up, and preserves agent definitions. The bundle now carries
-  `pi-forgetful` `3a2150c` with the private-task compaction, summary-reply and 404-rejection
-  fixes, Forgetful's published field limits in capture prompts and merges that fit the content
-  limit.
+  `pi-forgetful` `c215c01` with the private-task compaction, summary-reply and 404-rejection
+  fixes, Forgetful's published field limits in capture prompts, merges that fit the content
+  limit, and capture without assistant thinking or the full conversation in later stages.
   `update` no longer takes `--delegated-work-stopped`; it checks the lease and Foreman state
   only. It installs a changed AgentShell runtime lock unless `--no-install-role-runtime`. Live
   factory updates are Scott's next step. Removal of files that a bundle drops is deferred.

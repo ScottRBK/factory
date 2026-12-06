@@ -91,8 +91,8 @@ use constraints. No transitive dependency is added.
   import contracts are kept.
 - New tests failed first for the expected reasons: unknown harness, menu out of range, old
   research message, and bundle version 1.5.0.
-- Read-only `update --dry-run` from the source tree: DinoLand and dark-business each plan
-  5 replacements, 0 additions and 0 edited files. A real `update` also installs the changed
+- Read-only `update --dry-run` from the source tree: DinoLand and the second live factory each
+  plan 5 replacements, 0 additions and 0 edited files. A real `update` also installs the changed
   worker lock unless `--no-install-role-runtime` is given.
 - The cached Mycelium exporter changed only test-filter counts and two line numbers. A map from
   unchanged `main` differs from the committed map by one existing relationship block; that

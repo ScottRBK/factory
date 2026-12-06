@@ -145,6 +145,13 @@ lengths before a merge and choose create when the sum is over the limit, rewrite
 and cut a stated excess in one correction. Two bundled files changed; the Factory patch applied
 without conflicts. The audit and evidence are in [ROLE-SOURCES.md][refresh-3a2].
 
+### pi-forgetful `c215c01`
+
+The bundle moved to upstream `c215c01`. Capture no longer sends assistant thinking to the memory
+model. Merge, correction and link-review steps get only the cited evidence entries, not the full
+conversation. Four bundled files changed; the Factory patch applied without conflicts. The audit
+and evidence are in [ROLE-SOURCES.md][refresh-c21].
+
 ## Not done
 
 - Hosted CI for the exact commit.
@@ -164,3 +171,5 @@ without conflicts. The audit and evidence are in [ROLE-SOURCES.md][refresh-3a2].
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-11-29-pi-forgetful-refresh
 [refresh-3a2]:
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-11-30-pi-forgetful-refresh
+[refresh-c21]:
+  ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-12-06-pi-forgetful-refresh

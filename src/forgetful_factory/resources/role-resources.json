@@ -28,8 +28,8 @@
   },
   "pi-forgetful": {
     "repository": "git@github.com:ScottRBK/pi-forgetful-extension.git",
-    "revision": "3a2150c991ce9ff41daeefb24d9c259e768f6b06",
-    "local_patch_sha256": "69d679f06ac14b9f47785cb40f62057ef49e5bcf5bc71232069bd1ad5c44924a",
+    "revision": "c215c01c0c9f2897c23be86c2df356a5c19f7e5f",
+    "local_patch_sha256": "85d482b6c01038213a1ff37ce69e22eb19fb27b039479bebf8045d3352872d65",
     "distribution": "Authorized internal use only; no upstream license grant",
     "files": {
       "index.ts": "2202bfe1be97b9d58f381d712bd7ddbeb21459a4b18280012aebe0fcf3a8acc0",
@@ -47,7 +47,7 @@
       "src/capture-feedback.ts": "b71541a7e673a47669702f777575be4987481737fe53c22b7936c49f24c2f1e4",
       "src/capture-links.ts": "1fece3d63b76a3c9a0c39d7da17aaad04caa3f8b72a903b348508f976631bf43",
       "src/capture-merge.ts": "a6648a5999e72c5fd6cd2cf9ae90148334817611cc81ee3517518102b9219ed9",
-      "src/capture.ts": "5b5fe6c1027b54628c921ffa5ec43fa2660f3171c855fa4ea21d88ef952f0f8a",
+      "src/capture.ts": "d6ef955eccbf2380c177df0276bd959ea6f5b1ecb1a8b6b12ad0e25b8f665997",
       "src/concurrency.ts": "42a31beb15c5d7933336cacdf520f293fb9f5a50f0d0e139294e19dd1df93272",
       "src/config.ts": "48cc93599a367e05154cf2984960e0c7f3c72ffbb6c5d16abe8920fe2ca8807b",
       "src/contracts.ts": "d97595032c3a1633a8b5cadabad3a7dacfe6807eaa22705a89c5055e03795764",
@@ -61,8 +61,8 @@
       "src/knowledge-write.ts": "6e7b5a5c8579b6d267ec9a4d1c224c2615eaba802b08595aa6e1a455c92e7e53",
       "src/logging.ts": "50be627a591f168d6bc72b70547152ebdb8b0b80a37692f3f1d2269c55481c1d",
       "src/memory-context.ts": "0b54f6a744cfb7d3fb60bbc9ca73207ea9e760716a7c3c81d6025ea9179e967b",
-      "src/model-context.ts": "c7152f5a98ea088e01c05ba9e14ee16cd199a15581d5aad9a883640dada03713",
-      "src/model.ts": "61f2bc9ecfae78a2d78d2a81e1b98483f5e38abd9a606482b16c3d512ed14ba2",
+      "src/model-context.ts": "5fc9a5224f20bb853e6111bc6efb95d85513b6afc6fc9564542cad9629952c17",
+      "src/model.ts": "eee2075ef062f94d9b2f295d8917e8b7eed1e602370fd8ecbc1cabcce7b2fc43",
       "src/policies.ts": "1f5344fa6688054ac42313a57894024f8579b9a0df497fa9ba7a154a5a8a9a43",
       "src/privacy.ts": "d0ef929add648109ddba383c9e463dc2eb7e974def3d2b51e5330025b4aab9da",
       "src/project-init.ts": "2c78b6799f9e9b8e88b6ebf5938f9431257d1720448c8857c3e7a90e603a2d5e",
@@ -72,7 +72,7 @@
       "src/setup.ts": "9b30099f75c355d3e468fd065c78d02e06f75acbf46700cc54658908a74dc0c7",
       "src/snapshot.ts": "8ba9c686e922413dbd0789279c51c5194360bff5e85ef2034bdd16379d724346",
       "src/source-inspection.ts": "4f66f535c39786b7026ea31c046f156ad5c68c1fbc79067227e66f054b0614fe",
-      "src/capture-limits.ts": "a8494aca0e2b881e66da488f7dbd4f56fe3b17dd7bdac1e47afc31bdad9886e5"
+      "src/capture-limits.ts": "cc268e9ec3f090cc22f4d87bef2f14c268235835f5a642e1ab7f4411870b0e2d"
     }
   }
 }
