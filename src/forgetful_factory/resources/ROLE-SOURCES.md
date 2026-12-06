@@ -24,8 +24,8 @@ Reviewed sources:
 - ScottRBK/pi-hide-tools-extension, commit `a811fd2a2fcdb2ab94bf11b4ce4d6c0c9e210029`
   (package 0.1.0). Imports Node built-ins and Pi-provided modules. No installer or network calls.
   No upstream license file was present. Source remains attributed to Scott's repository.
-- ScottRBK/pi-forgetful-extension, base `3a2150c991ce9ff41daeefb24d9c259e768f6b06`, with
-  local patch `69d679f06ac14b9f47785cb40f62057ef49e5bcf5bc71232069bd1ad5c44924a`. The patch
+- ScottRBK/pi-forgetful-extension, base `c215c01c0c9f2897c23be86c2df356a5c19f7e5f`, with
+  local patch `85d482b6c01038213a1ff37ce69e22eb19fb27b039479bebf8045d3352872d65`. The patch
   hash is the SHA-256 of `git diff --cached --full-index --binary` in a checkout of the base after
   copying in the 41 bundled files and running `git add -A`. See the refreshes below.
   The original 40-file runtime closure was independently approved for inert internal inclusion.
@@ -99,6 +99,42 @@ mode. Local checks need an already provisioned model cache. Review and prepare m
 5. Rebuild the zip (sorted names, deflate, 2026-01-01 timestamps, mode 0600). Update the manifest
    revision, patch hash and file hashes. Append every new hash to the history file.
 6. Run the full suite and `update --dry-run` against real factories. Record the evidence here.
+
+## 2026-12-06 pi-forgetful refresh
+
+Moved from base `3a2150c` to `c215c01`, one upstream commit by Scott, unsigned and pushed to
+`main` without a pull request. GitHub `main` and Scott's checkout are both at `c215c01`. The
+runtime closure stays at the same 40 files, plus `package.json`, with the same external imports.
+Four files change: `capture-limits.ts`, `capture.ts`, `model-context.ts` and `model.ts`.
+`package.json`, the npm lock, `agentshell` and `hide-tools` bytes are unchanged.
+
+The change sends less to the memory model. The model still chooses each action.
+
+- History and private summaries: assistant thinking blocks are left out. Pinned originals and
+  explicit `read_capture_evidence` reads keep them.
+- Merge, correction and link review: these steps get only the evidence entries that the
+  candidate, its resources or its decision cite, plus the raw records of cited images. They no
+  longer get the full conversation. Correction input drops repeated draft and failure fields.
+- Field limits: the "aim for" content length target is removed. The published limits and the
+  merge-fit rule stay.
+
+Runtime review: no new external imports, processes, network targets, file writes or environment
+reads. The changes select and trim data that capture already holds.
+
+The old patch hash reproduced from the bundled files against `3a2150c`. The patch applied to
+`c215c01` with `git apply --3way` and no conflicts. Its changed and context lines are identical;
+only blob hashes and hunk line numbers changed, which changes the patch hash. The Factory hunks in
+`capture.ts` (fixed project, `getProject`, source inspector) do not touch the new code.
+
+Validation: strict `tsc --noEmit`, with `factory.ts` added to the project's include list, passes.
+Upstream's 1394 tests give the same result on the patched and plain trees, test by test:
+1009 pass, 0 fail, 385 skipped. Dev dependencies came from Scott's checkout, whose package files
+match `c215c01`; nothing was installed. Upstream's architecture script gives the same two
+findings on the old and new patched trees. The zip builder reproduced the old zip byte for byte
+before the swap.
+Full Factory suite: 868 passed, 14 skipped. Read-only `update --dry-run` from the source tree:
+DinoLand and the second live factory each plan 9 replacements, 0 additions and 0 edited. Five
+are the AgentShell 1.6.0 files, which neither factory has applied yet; four are these files.
 
 ## 2026-12-05 AgentShell extension 1.6.0
 
