@@ -59,9 +59,9 @@ these workflow folders while retaining a frontmatter name does not satisfy the F
 
 Pi children receive their own agent file as their roster source. Non-Pi agents are leaves with a
 disabled, empty roster. Resource capabilities and unsupported combinations remain native runtime
-concerns, except for the explicit Codex/Claude prompt-skill mapping below. Existing native inline
-rosters and ad-hoc calls remain supported extension features; Factory does not generate a second
-inline copy of normalized definitions.
+concerns, except for the explicit Codex/Claude/Antigravity prompt-skill mapping below. Existing
+native inline rosters and ad-hoc calls remain supported extension features; Factory does not
+generate a second inline copy of normalized definitions.
 
 Loading is one level at a time, not a recursive expansion of the entire agent graph. Cyclic
 references do not cause recursive parsing; native delegation-depth limits still apply at runtime.
@@ -89,10 +89,10 @@ worktree launch, native resume and same-session reload.
 
 Keep selections in `agent.resources.skills`. The feature-owner reads the selected definition and
 supplies the full role briefing, task context, and absolute skill-file references in its prompt.
-For normalized Codex/Claude children only, the extension also appends a deterministic
-read-before-work block of selected file paths. This prevents a missing reference in the caller's
-briefing from silently losing a selected skill. It does not prove the model read the files or
-followed their instructions.
+For normalized Codex/Claude children only (and Antigravity children since extension 1.6.0), the
+extension also appends a deterministic read-before-work block of selected file paths. This prevents
+a missing reference in the caller's briefing from silently losing a selected skill. It does not
+prove the model read the files or followed their instructions.
 
 After the existing selection/resume checks, derive an outbound request with native `skills: []`.
 Keep every other resource option unchanged, including native errors for unsupported selections.

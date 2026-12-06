@@ -92,6 +92,11 @@ DoD or prove that a model followed it. Existing factories are not automatically 
 
 ### Recent delivered changes
 
+- [AgentShell 0.6.0 and extension 1.6.0](plans/agentshell-0.6-audit.md) add Antigravity (`agy`)
+  workers. Setup offers Antigravity as worker app 4. Research setup stays Pi-only; its refusal
+  now names the real cause, the Pi-only research definition. Making research setup accept other
+  apps is the next slice (open item in the [onboarding plan](plans/agent-onboarding.md)). Live
+  factories receive the bundle through `forgetful-factory update`.
 - [Watch diagnostics](plans/watch-diagnostics.md) for issue #7: each watch keeps a private log
   with times and error traces for 3 days. A source alerts the Foreman after
   `alert_after_failed_polls` failed polls in a row (default 3), with a fixed cause word such as
@@ -178,7 +183,7 @@ Scott has added research agents to `FACTORY.md`. The feature-owner can delegate 
 using the unchanged grill-me skill. Research agents report back to the owner; implementation and
 PR review follow the implemented Slice 6 responsibilities below.
 
-The audited AgentShell extension 1.5.0 supports normalized child references and role resources.
+The audited AgentShell extension 1.6.0 supports normalized child references and role resources.
 Factory provisions and selects them. Native role `AGENTS.md` files provide the coordinators'
 instructions. Existing edited guidance is preserved or requires explicit reconciliation.
 Owner delegation needs Pi's root maximum depth to be at least 1; Factory must not silently change
@@ -314,7 +319,8 @@ callers must use that same database/project, or the same server/project when in 
   Manual/assisted setup and a persistent setup Foreman with connected watcher are implemented.
   Manual completion now offers terminal-only launch and copyable commands; assisted Foreman starts
   its own watcher. Connection checks identity, readiness and liveness, not live agent settings.
-  Broader downstream apps remain separate. AgentShell already supports skills/plugins and effort;
+  Workers can use Antigravity since AgentShell 0.6.0; other downstream apps remain separate.
+  AgentShell already supports skills/plugins and effort;
   narrower adapter/optional-roster-effort gaps need individual treatment. See the
   [work plan](plans/agent-onboarding.md) and [design boundaries](adrs/agent-onboarding.md).
 - Explain the remote Forgetful `/mcp` URL more clearly during setup.
@@ -352,7 +358,7 @@ skills; do not invent factory-wide templates, retry budgets, or extra subsystems
 
 - Use Python rather than Bash for the watcher. Package AgentShell as a runtime dependency so
   `uvx` installs it automatically; require Python 3.12+ and test 3.12/3.13 in CI. Slice 2 used
-  0.4.0; shared-login resource selection now pins audited 0.5.0.
+  0.4.0; shared-login resource selection pinned audited 0.5.0; Antigravity workers pin 0.6.0.
 - Use AgentShell's experimental interactive tmux host to launch the Foreman's Pi terminal once.
 - Send subsequent notifications through `session.terminal.send_text(message, submit=True)`;
   do not launch a new Foreman for each notification or add custom queueing behaviour.

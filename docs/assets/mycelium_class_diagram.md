@@ -14,7 +14,7 @@ Mode: exclude.
 Saved detector version: 2.
 Test paths: `tests`.
 Keep paths: none.
-Calls removed by test filtering: 6052. Type relationships removed: 126.
+Calls removed by test filtering: 6068. Type relationships removed: 126.
 
 - `tests/agentshell_support.py`: 2 source occurrences (test-path).
 - `tests/check_package.py`: 2 source occurrences (test-path).
@@ -91,7 +91,7 @@ Calls removed by test filtering: 6052. Type relationships removed: 126.
 - `tests/test_profile_recovery.py`: 32 source occurrences (test-path).
 - `tests/test_profiles.py`: 34 source occurrences (test-path).
 - `tests/test_project_onboarding.py`: 17 source occurrences (test-path).
-- `tests/test_research_configuration.py`: 8 source occurrences (test-path).
+- `tests/test_research_configuration.py`: 9 source occurrences (test-path).
 - `tests/test_resource_update.py`: 18 source occurrences (test-path).
 - `tests/test_review_regressions.py`: 54 source occurrences (test-path).
 - `tests/test_runtime_host.py`: 14 source occurrences (test-path).
@@ -113,7 +113,7 @@ Calls removed by test filtering: 6052. Type relationships removed: 126.
 - `tests/test_watcher_cancellation.py`: 5 source occurrences (test-path).
 - `tests/test_watcher_followup.py`: 35 source occurrences (test-path).
 - `tests/test_watcher_guidance.py`: 2 source occurrences (test-path).
-- `tests/test_worker_configuration.py`: 19 source occurrences (test-path).
+- `tests/test_worker_configuration.py`: 23 source occurrences (test-path).
 - `tests/test_worker_profiles.py`: 3 source occurrences (test-path).
 - `tests/test_worker_setup.py`: 15 source occurrences (test-path).
 - `tests/test_worker_watch_permissions.py`: 6 source occurrences (test-path).
@@ -2178,7 +2178,7 @@ classDiagram
 - c0022: `src/forgetful_factory/agents/adapters/pi/selected_skills.py` —
   `src/forgetful_factory/agents/adapters/pi/selected_skills.py`:1
 - c0023: `WorkerProfiles` — `src/forgetful_factory/agents/adapters/pi/worker_profiles.py`:16
-- c0024: `AgentShellLifecycleDeadlines` — `src/forgetful_factory/agents/model.py`:139
+- c0024: `AgentShellLifecycleDeadlines` — `src/forgetful_factory/agents/model.py`:145
 - c0025: `ForemanReply` — `src/forgetful_factory/agents/model.py`:9
 - c0026: `InitialAgentChoices` — `src/forgetful_factory/agents/model.py`:17
 - c0027: `src/forgetful_factory/agents/model.py` — `src/forgetful_factory/agents/model.py`:1
@@ -2198,7 +2198,7 @@ classDiagram
 - c0040: `ChatChannel` — `src/forgetful_factory/channels/ports.py`:16
 - c0041: `src/forgetful_factory/cli/bootstrap.py` — `src/forgetful_factory/cli/bootstrap.py`:1
 - c0042: `DeadlinePolicy` — `src/forgetful_factory/cli/deadlines.py`:9
-- c0043: `_InitialSetupState` — `src/forgetful_factory/cli/main.py`:685
+- c0043: `_InitialSetupState` — `src/forgetful_factory/cli/main.py`:686
 - c0044: `src/forgetful_factory/cli/main.py` — `src/forgetful_factory/cli/main.py`:1
 - c0045: `src/forgetful_factory/cli/numbered_selection.py` —
   `src/forgetful_factory/cli/numbered_selection.py`:1

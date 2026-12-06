@@ -172,6 +172,71 @@ class WorkerConfigurationTests(InitFixture):
                 self.assertIn('model-specific effort support', result.stdout)
                 self.assertIn('does not verify model access', result.stdout)
 
+    def test_antigravity_workers_get_definitions_without_pi_only_settings(self):
+        # Arrange: Antigravity takes no native resources; skills reach it through the prompt.
+        from worker_support import worker_settings
+        repo = self.repo()
+        settings = list(worker_settings(self, harness='antigravity', model='gemini-4-neon',
+                                        effort='max'))
+        # Act
+        result = self.run_cli(repo, '--repo', '.', *INIT_SETTINGS, *settings)
+        # Assert
+        self.assertEqual(result.returncode, 0, result.stderr)
+        implementation = self.agent(repo, 'implementation')
+        self.assertEqual((implementation['agent_type'], implementation['model'],
+                          implementation['effort']), ('antigravity', 'gemini-4-neon', 'max'))
+        self.assertEqual(set(implementation['resources']), {'skills'})
+        self.assertIn(str(self.workspace / 'tdd/SKILL.md'),
+                      implementation['resources']['skills'])
+
+    def test_antigravity_refuses_an_effort_it_does_not_have(self):
+        # Arrange: agy accepts low, medium, high, xhigh and max; ultra is Codex-only.
+        from worker_support import worker_settings
+        repo = self.repo()
+        settings = list(worker_settings(self, harness='antigravity', model='gemini-4-neon',
+                                        effort='ultra'))
+        # Act
+        result = self.run_cli(repo, '--repo', '.', *INIT_SETTINGS, *settings)
+        # Assert
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('implementation effort for antigravity must be one of: '
+                      'low, medium, high, xhigh, max', result.stderr)
+        self.assertFalse((repo / '.factory/factory.toml').exists())
+
+    def test_interactive_setup_offers_antigravity_with_its_own_efforts(self):
+        # Arrange: app 4 is Antigravity; its effort 5 is max.
+        from worker_support import worker_settings
+        repo = self.repo()
+        worker_settings(self)
+        answers = '1\n1\n5\n1\n5\n4\n1\n5\n3\n1\n3\n1\n'
+        # Act
+        result = self.run_cli(repo, '--repo', '.', *INIT_SETTINGS,
+                              worker_defaults=False, input=answers)
+        # Assert
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Implementation model choices:\n  1. gemini-4-neon\n', result.stdout)
+        self.assertIn('Implementation effort choices:\n  1. low\n  2. medium\n  3. high\n'
+                      '  4. xhigh\n  5. max\n', result.stdout)
+        implementation = self.agent(repo, 'implementation')
+        self.assertEqual((implementation['agent_type'], implementation['effort']),
+                         ('antigravity', 'max'))
+
+    def test_every_agentshell_app_gets_a_specific_setup_answer(self):
+        # Arrange: the installed AgentShell defines the app names. A new upstream app must be
+        # offered or refused for a named reason, never reported as unknown.
+        from agent_shell.models.agent import AgentType
+        from worker_support import worker_settings
+        for app in AgentType:
+            with self.subTest(app=app.value):
+                repo = self.repo(app.value)
+                settings = list(worker_settings(self))
+                settings[settings.index('--implementation-harness') + 1] = app.value
+                # Act
+                result = self.run_cli(repo, '--repo', '.', *INIT_SETTINGS, *settings)
+                # Assert
+                self.assertNotIn('harness must be one of', result.stderr)
+                self.assertNotIn('Traceback', result.stderr)
+
     def test_interactive_worker_setup_uses_only_explicit_choices(self):
         # Arrange
         from worker_support import worker_settings
@@ -196,7 +261,8 @@ class WorkerConfigurationTests(InitFixture):
             self.assertIn(f'Select {title} effort number:', result.stdout)
             self.assertEqual(self.agent(repo, role)['model'], 'provider/model')
             self.assertEqual(self.agent(repo, role)['effort'], 'high')
-        self.assertIn('Implementation app choices:\n  1. pi\n  2. codex\n  3. claude_code',
+        self.assertIn('Implementation app choices:\n  1. pi\n  2. codex\n  3. claude_code\n'
+                      '  4. antigravity\n',
                       result.stdout)
         self.assertIn('Select Implementation app number:', result.stdout)
         self.assertIn('Implementation model choices:\n  1. gpt-5.4', result.stdout)
@@ -205,7 +271,8 @@ class WorkerConfigurationTests(InitFixture):
                       '  4. medium\n  5. high\n  6. xhigh\n  7. max\n  8. ultra\n'
                       '  9. persistent', result.stdout)
         self.assertIn('Select Implementation effort number:', result.stdout)
-        self.assertIn('Review app choices:\n  1. pi\n  2. codex\n  3. claude_code',
+        self.assertIn('Review app choices:\n  1. pi\n  2. codex\n  3. claude_code\n'
+                      '  4. antigravity\n',
                       result.stdout)
         self.assertIn('Select Review app number:', result.stdout)
         self.assertIn('Review model choices:\n  1. opus', result.stdout)
@@ -329,7 +396,8 @@ class WorkerConfigurationTests(InitFixture):
         # Assert
         self.assertEqual(result.returncode, 0, result.stderr)
         output = result.stdout
-        self.assertIn('Implementation app choices:\n  1. pi\n  2. codex\n  3. claude_code', output)
+        self.assertIn('Implementation app choices:\n  1. pi\n  2. codex\n  3. claude_code\n'
+                      '  4. antigravity\n', output)
         self.assertLess(output.index('catalog-choice'), output.index('Select Implementation model'))
         self.assertIn('Implementation effort choices:\n  1. none\n  2. minimal\n  3. low\n'
                       '  4. medium\n  5. high\n  6. xhigh\n  7. max', output)

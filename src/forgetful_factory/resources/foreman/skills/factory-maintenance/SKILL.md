@@ -118,9 +118,10 @@ features, research gathers context, implementation changes code, and review chec
   catalog services; it does not prove model access, supported effort or permissions. Ask before
   live inference, installations or changes to shared accounts.
 - Pi and OpenCode support skill paths. Claude Code, Copilot CLI and Cursor support native plugins
-  that can bundle skills. Broader Factory app support is a separate phase. Codex/Claude selected
-  skills use the approved full briefing and explicit read-before-work prompt path through the
-  owner and extension. Keep native defaults; do not add unsupported Pi discovery options.
+  that can bundle skills. Broader Factory app support is a separate phase. Codex, Claude Code and
+  Antigravity selected skills use the approved full briefing and explicit read-before-work prompt
+  path through the owner and extension. Keep native defaults; do not add unsupported Pi discovery
+  options.
 
 Change only agreed fields in the selected agent.json. Resolve resources and cwd relative to that
 file. Starter Foreman, feature-owner and research definitions deliberately keep their role cwd and
@@ -151,8 +152,8 @@ unrelated actions. Preserve Factory's supplied role guidance.
 
 Select local skills in the owning agent.json under agent.resources.skills. Paths are relative to
 that file or absolute. Native Pi can select `./skills` for discovery of new files without init.
-For Codex/Claude, the owner resolves directory selections to explicit absolute SKILL.md files and
-includes the full briefing and read-before-work instruction in the actual worker prompt.
+For Codex/Claude/Antigravity, the owner resolves directory selections to explicit absolute SKILL.md
+files and includes the full briefing and read-before-work instruction in the actual worker prompt.
 Keep Foreman, maintenance, ownership and implementation TDD guidance, including additional skills.
 
 The chosen harness validates skill metadata and names. Do not claim that selecting a path proves

@@ -1,7 +1,7 @@
 # Role resources, shared Pi login and Forgetful CLI
 
 Factory uses [normalized agent definitions](agent-definitions.md), the audited AgentShell
-extension 1.5.0 and the user's consented Pi home. Init preserves existing role files.
+extension 1.6.0 and the user's consented Pi home. Init preserves existing role files.
 The [agent-definition record](../plans/agent-definitions.md) covers native SDK loading and
 controlled worker probes. See [current validation](../plan.md#current-status).
 
@@ -147,9 +147,10 @@ extension packages.
 ## Optional implementation and review workers
 
 First-time worker app/model/effort choices are all-or-none; `--planning-only` omits both workers.
-The setup menu currently offers Pi, Codex and Claude Code for workers, with Pi coordinators and
-research. This menu is narrower than AgentShell's native capabilities. Later names and definitions
-are editable; execution still requires explicit `execution_enabled` permission and suitable agents.
+The setup menu currently offers Pi, Codex, Claude Code and Antigravity for workers, with Pi
+coordinators and research. This menu is narrower than AgentShell's native capabilities. Later
+names and definitions are editable; execution still requires explicit `execution_enabled`
+permission and suitable agents.
 Skill paths are not requested in the wizard. Explicit TDD/implementation/review paths remain
 optional initial choices and are saved in each worker's `agent.resources.skills`. Bundled guidance
 requires TDD even without an additional TDD file. The initial flags are `--tdd-skill`,
@@ -171,12 +172,13 @@ The owner reads each selected definition and supplies the full role, task, workt
 briefing, plus absolute selected skill references and read-before-work instructions. Workers remain
 agent-driven; Python does not launch or control them.
 
-For normalized Codex/Claude children, extension 1.5.0 supplies deterministic skill
-references, then removes only native `skills` from the outbound request. The canonical saved
-selection stays intact; other resource options retain native validation and errors. This is prompt
-skill delivery, not native registration or proof the model follows instructions. Pi and OpenCode
-retain native selected-skill support. Checks of Factory's audited 1.5.0 bundle used the real SDK
-and controlled workers to exercise these references and native resume without inference.
+For normalized Codex/Claude children (extension 1.5.0) and Antigravity children (1.6.0), the
+extension supplies deterministic skill references, then removes only native `skills` from the
+outbound request. The canonical saved selection stays intact; other resource options retain
+native validation and errors. This is prompt skill delivery, not native registration or proof
+the model follows instructions. Pi and OpenCode retain native selected-skill support. Checks of
+Factory's audited 1.5.0 bundle used the real SDK and controlled workers to exercise these
+references and native resume without inference.
 
 Exact initial selectors come from each chosen harness's catalog in the configured repositories.
 Effort vocabulary is checked per harness; listing does not prove model-specific effort, live access
@@ -196,10 +198,11 @@ that previous design; they are not instructions to regenerate those files.
 
 ## Provisioning and editable files
 
-The top-level Factory dependency is pinned to AgentShell 0.5.0 following its
-[supply-chain audit](../plans/agentshell-0.5-audit.md). Pass already-provisioned local resources;
+The top-level Factory dependency is pinned to AgentShell 0.6.0 following its
+[supply-chain audit](../plans/agentshell-0.6-audit.md), which follows the
+[0.5.0 audit](../plans/agentshell-0.5-audit.md). Pass already-provisioned local resources;
 do not use AgentShell's automatic remote-package installer. The bundled extension's independent
-Python worker uses the audited 0.5.0 lock. The current 1.5.0 bundle supports normalized references
+Python worker uses the audited 0.6.0 lock. The current 1.6.0 bundle supports normalized references
 and preserves inline/ad-hoc behavior. Its published bytes passed independent artifact audit before
 adoption. Bundled bytes and the installed runtime must match reviewed inputs; a stale or edited
 runtime does not count as ready.

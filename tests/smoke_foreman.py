@@ -1,9 +1,9 @@
-"""Opt-in public init/watch smoke with installed Pi 1.3 and AgentShell 0.5; no inference.
+"""Opt-in public init/watch smoke with installed Pi 1.3 and AgentShell 0.6; no inference.
 
 Requires existing Pi, tmux, Forgetful, uv 0.13.5, uv dependencies and FastEmbed model cache:
   PYTHONPATH=src .venv/bin/python tests/smoke_foreman.py --uv /path/to/audited/uv
     --forgetful /path/to/forgetful --model-cache /path/to/existing/fastembed/cache
-The reviewed bundled 0.5 worker lock is installed offline into a disposable role venv.
+The reviewed bundled 0.6 worker lock is installed offline into a disposable role venv.
 Only the temporary agent.json selects the TEST-ONLY input interceptor. Normal launch
 instructions load from the native role cwd. Synthetic model credentials target a loopback recorder;
 every input is handled before inference and the recorder must receive ZERO requests.
@@ -197,10 +197,10 @@ def prepare(evidence: Path, executable: str, model_cache: Path, uv: str,
                        ('forgetful', [executable, '--version'])):
         versions[name] = subprocess.check_output(args, env=env, cwd=repo, text=True).strip()
     write_json(evidence / 'versions.json', versions)
-    if (versions['agentshell'] != '0.5.0' or versions['pi'] != '1.3.0'
+    if (versions['agentshell'] != '0.6.0' or versions['pi'] != '1.3.0'
             or not versions['uv'].startswith('uv 0.13.5 ')
             or not re.search(r'\b0\.5\.5\b', versions['forgetful'])):
-        raise AssertionError('Expected Pi 1.3.0, AgentShell 0.5.0, Forgetful 0.5.5 and uv 0.13.5')
+        raise AssertionError('Expected Pi 1.3.0, AgentShell 0.6.0, Forgetful 0.5.5 and uv 0.13.5')
     init_command = [sys.executable, '-m', 'forgetful_factory', 'init', '--planning-only',
          '--workspace', str(repo),
          '--repo', str(repo), '--label', 'factory', '--foreman-model', MODEL,
@@ -241,8 +241,8 @@ def prepare(evidence: Path, executable: str, model_cache: Path, uv: str,
         if digest != manifest['agentshell']['files'][f'python/{name}']:
             raise AssertionError('Bundled worker lock/project changed')
     write_json(evidence / 'versions.json', versions)
-    if versions['worker_agentshell'] != '0.5.0':
-        raise AssertionError('Expected audited worker AgentShell 0.5.0')
+    if versions['worker_agentshell'] != '0.6.0':
+        raise AssertionError('Expected audited worker AgentShell 0.6.0')
     add_test_resources(evidence, repo, resources)
     result = subprocess.run(init_command, cwd=repo, env=env, stdin=subprocess.DEVNULL,
                             capture_output=True, text=True, timeout=180)

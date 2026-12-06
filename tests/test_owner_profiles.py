@@ -15,7 +15,7 @@ class OwnerProfileTests(InitFixture):
         # Assert
         self.assertEqual(result.returncode, 0, result.stderr)
         extension = repo / '.factory/resources/agentshell'
-        self.assertEqual(json.loads((extension / 'package.json').read_text())['version'], '1.5.0')
+        self.assertEqual(json.loads((extension / 'package.json').read_text())['version'], '1.6.0')
         self.assertEqual(preferences.read_text(), original)
 
     def test_insufficient_native_depth_is_reported_without_changing_preferences(self):
@@ -134,5 +134,5 @@ class OwnerProfileTests(InitFixture):
         # Assert
         self.assertEqual(result.returncode, 0, result.stderr)
         extension = repo / '.factory/resources/agentshell'
-        self.assertEqual(json.loads((extension / 'package.json').read_text())['version'], '1.5.0')
-        self.assertIn('agent-shell-py==0.5.0', (extension / 'python/pyproject.toml').read_text())
+        self.assertEqual(json.loads((extension / 'package.json').read_text())['version'], '1.6.0')
+        self.assertIn('agent-shell-py==0.6.0', (extension / 'python/pyproject.toml').read_text())

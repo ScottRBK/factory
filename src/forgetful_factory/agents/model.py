@@ -49,8 +49,10 @@ WORKER_EFFORTS = {
     'pi': ('off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'),
     'codex': ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'),
     'claude_code': ('low', 'medium', 'high', 'xhigh', 'max'),
+    'antigravity': ('low', 'medium', 'high', 'xhigh', 'max'),
 }
-# AgentShell 0.5 AgentType values. Launch support alone does not imply skill support.
+# AgentShell AgentType values; a test keeps this list in step with the installed version.
+# Launch support alone does not imply skill support.
 DOWNSTREAM_APPS = (*WORKER_EFFORTS, 'opencode', 'copilot_cli', 'cursor', 'grok')
 
 
@@ -62,11 +64,15 @@ def validate_role_app(harness: str, role: str) -> None:
                            'requires effort and this app needs optional effort. Upstream roster '
                            'support is required; Factory will not invent an effort value. '
                            'Native selected skills also require validation before use.')
-    if harness in ('copilot_cli', 'grok') or (
-            role == 'research' and harness in ('codex', 'claude_code')):
-        raise FactoryError(f'{role}: AgentShell 0.5 supports {harness} launches but not native '
+    if harness in ('copilot_cli', 'grok'):
+        raise FactoryError(f'{role}: AgentShell supports {harness} launches but not native '
                            'selected skills for this role. Upstream adapter support is required. '
-                           'Existing Codex/Claude worker prompt compatibility is unchanged.')
+                           'Existing Codex/Claude/Antigravity worker prompt compatibility is '
+                           'unchanged.')
+    if role == 'research' and harness != 'pi':
+        raise FactoryError('research: setup writes research as a Pi agent with Pi-only '
+                           f'settings, so choose pi. To run research with {harness}, edit its '
+                           'agent.json: set agent_type and keep only resources.skills.')
 
 
 def validate_workers(configuration: InitialAgentChoices) -> None:

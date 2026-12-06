@@ -9,7 +9,7 @@ def worker_settings(fixture, *, harness='codex', model='gpt-5.4', effort='xhigh'
     standard.parent.mkdir(exist_ok=True)
     standard.write_text('---\nname: standards\ndescription: Coding standards.\n'
                         '---\nKeep it simple.\n')
-    for command in ('codex', 'claude'):
+    for command in ('codex', 'claude', 'agy'):
         path = fixture.bin / command
         path.write_text(CATALOG)
         path.chmod(0o755)
@@ -40,6 +40,10 @@ elif Path(sys.argv[0]).name == 'claude' and '--input-format' in sys.argv:
     print(json.dumps({'type': 'control_response', 'response': {
         'request_id': request['request_id'], 'subtype': 'success',
         'response': {'models': [{'value': 'opus'}]}}}))
+elif Path(sys.argv[0]).name == 'agy' and sys.argv[1:] == ['models']:
+    # agy prints one slug, a tab and a label per row; slugs carry the effort.
+    print('gemini-4-neon-high\tGemini 4 Neon (High)')
+    print('gemini-4-neon-low\tGemini 4 Neon (Low)')
 else:
     raise SystemExit('Unexpected native worker launch')
 '''

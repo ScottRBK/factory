@@ -280,7 +280,7 @@ import or call graph.
   inherits the CLI cwd. Foreman's preserved `APPEND_SYSTEM.md` is read through guidance, not sent
   as an opening prompt. The extension reads child-owned definitions one level at a time. A roster
   selector does not configure the running parent's model/resources; Factory launches the actual
-  root settings. The worker independently pins AgentShell 0.5. Native `max_sub_agent_depth` must be
+  root settings. The worker independently pins AgentShell 0.6. Native `max_sub_agent_depth` must be
   at least 1 for owner delegation; Factory never changes that shared preference.
 - Foreman alone dispatches owners. Its guidance defaults to delegating feature work; direct work
   requires an explicit user instruction in its conversation. Routine coordination and approved
@@ -290,13 +290,14 @@ import or call graph.
   unknown liveness stops replacement. These agent actions are instructed behavior, not Python
   enforcement. Execution-enabled setup adds implementation/review starter definitions. Those
   workers start in an assigned worktree; prompts retain the full role/task/review briefing and
-  selected skill-file references. Normalized Codex/Claude calls additionally receive explicit
-  read-before-work references, without unsupported native skill forwarding. Canonical selections
-  remain intact for resume checks. Pi/OpenCode retain native skill support. Factory's execution
-  permission remains separate from agent names. Owner guidance directs implementation calls to use
-  `auto_approve=true`; Codex then bypasses approvals and its sandbox. Research/review permissions
-  are unchanged. This is parent-supplied policy, not Python enforcement or a global settings change.
-  Repository gates remain; Codex resume limitations still require effective-policy checks.
+  selected skill-file references. Normalized Codex/Claude/Antigravity calls additionally receive
+  explicit read-before-work references, without unsupported native skill forwarding. Canonical
+  selections remain intact for resume checks. Pi/OpenCode retain native skill support. Factory's
+  execution permission remains separate from agent names. Owner guidance directs implementation
+  calls to use `auto_approve=true`; Codex then bypasses approvals and its sandbox. Research/review
+  permissions are unchanged. This is parent-supplied policy, not Python enforcement or a global
+  settings change. Repository gates remain; Codex resume limitations still require effective-policy
+  checks.
   Implementation workers open or reuse PRs and own exact-commit CI; the owner verifies the evidence,
   arranges one independent review per repository PR and controls merge. After review, it accepts
   the implementation agent's reported fixes when required exact-final-commit CI passes, without

@@ -51,7 +51,8 @@ class ResearchConfigurationTests(InitFixture):
 
     def test_first_research_setup_reports_current_factory_app_scope(self):
         # Arrange: this wizard provisions Pi research; broader apps are a separate phase.
-        for app in ('opencode', 'cursor', 'copilot_cli', 'grok', 'codex', 'claude_code'):
+        for app in ('opencode', 'cursor', 'copilot_cli', 'grok', 'codex', 'claude_code',
+                    'antigravity'):
             with self.subTest(app=app):
                 repo = self.repo(app)
                 # Act
@@ -63,6 +64,21 @@ class ResearchConfigurationTests(InitFixture):
                 self.assertIn('research', result.stderr.lower())
                 self.assertFalse((repo / '.factory/factory.toml').exists())
                 self.assertNotIn('Traceback', result.stderr)
+
+    def test_research_refusal_names_the_pi_only_definition_not_the_app(self):
+        # Arrange: these apps run research from a hand-made definition that selects only skills.
+        # Setup refuses them because it writes research as a Pi agent with Pi-only settings.
+        for app in ('codex', 'claude_code', 'antigravity'):
+            with self.subTest(app=app):
+                repo = self.repo(app)
+                # Act
+                result = self.run_cli(repo, '--repo', '.', *INIT_SETTINGS,
+                                      '--research-harness', app,
+                                      '--research-model', 'exact-native-model')
+                # Assert
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('setup writes research as a Pi agent', result.stderr)
+                self.assertNotIn('selected skills', result.stderr)
 
     def test_research_pi_settings_roundtrip_and_reach_owner_roster(self):
         # Arrange

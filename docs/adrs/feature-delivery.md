@@ -54,16 +54,18 @@ loading with controlled children. Neither proves model compliance. Existing copi
 deliberate reconciliation. Scott approved the specific DinoLand guidance edits recorded in the
 [research cwd follow-up](../plans/slice-7.md#research-cwd-guidance-correction).
 
-Init provisions the configured starter team once. Its worker menu offers Pi, Codex and Claude Code;
-that menu does not define the full set of native app capabilities. The wizard does not ask for skill
-paths. Optional initial skill flags are saved in the worker's `agent.resources.skills`, not TOML.
+Init provisions the configured starter team once. Its worker menu offers Pi, Codex, Claude Code
+and Antigravity; that menu does not define the full set of native app capabilities. The wizard
+does not ask for skill paths. Optional initial skill flags are saved in the worker's
+`agent.resources.skills`, not TOML.
 Add files beneath a selected directory or edit that selection directly. Reload affected parent
 snapshots before new launches; do not rerun init to register skills. Bundled guidance still requires
 TDD. A root Foreman launch-setting change requires restart.
 
 The owner reads the selected worker definition and supplies the full role, task, worktree and review
 briefing, including absolute selected skill references and instructions to read them before work.
-Normalized extension 1.5 source also supplies deterministic references for Codex/Claude children.
+The normalized extension also supplies deterministic references for Codex/Claude children (1.5)
+and Antigravity children (1.6).
 It strips only outbound native `skills`, retaining the complete canonical saved selection and all
 other resource options. Unsupported other options still fail through native checks. This is prompt
 skill delivery, not native skill registration or proof of model compliance. Pi and OpenCode retain
@@ -158,10 +160,11 @@ state and satisfied dependencies. Interrupted transitions are reconciled from th
 Selected-session resume depends on the owning parent history and unchanged canonical child
 selections. Full child definitions and parent membership are snapshots; reload adopts edits for
 new launches, while changed selections fail resumes of older selected sessions. Skill contents
-and directory membership are resolved again, not frozen by a settings fingerprint. AgentShell
-0.5.0's Codex resume command does not forward its per-call approval/sandbox option. If the effective
-native policy cannot be established as suitable, report that limit and use a fresh worker only
-after confirming the previous one stopped. Do not silently enable bypass permissions.
+and directory membership are resolved again, not frozen by a settings fingerprint. AgentShell's
+Codex resume command (0.5.0, unchanged in 0.6.0) does not forward its per-call approval/sandbox
+option. If the effective native policy cannot be established as suitable, report that limit and use
+a fresh worker only after confirming the previous one stopped. Do not silently enable bypass
+permissions.
 
 ## Worktree cleanup and restart
 

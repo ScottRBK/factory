@@ -1,7 +1,7 @@
 # Agent setup and factory maintenance
 
 First init provisions the starter team. Setup and standalone Foreman launches use
-[normalized agent definitions](agent-definitions.md) and the audited AgentShell extension 1.5.0.
+[normalized agent definitions](agent-definitions.md) and the audited AgentShell extension 1.6.0.
 Whether explicit finalization should offer runtime repair remains open.
 See [current validation](../plan.md#current-status).
 
@@ -28,7 +28,8 @@ arbitrary names. `execution_enabled` remains a separate Factory permission, inde
 Interactive model/effort choices and worker app choices use numbered menus. Each number maps to the
 displayed native value; command-line flags take exact values. Owner/research choices default from
 their parent unless explicitly supplied. The initial research menu supports Pi; workers offer Pi,
-Codex and Claude Code. This menu is narrower than native AgentShell capabilities. Model listing
+Codex, Claude Code and Antigravity. This menu is narrower than native AgentShell capabilities.
+Model listing
 uses native accounts/settings and proves selectability, not inference or model-specific effort.
 Catalog caching and shared-Pi-profile consent remain part of first setup.
 
@@ -319,25 +320,35 @@ on load, and Factory must not claim otherwise.
 
 ### Downstream apps and skill delivery
 
-The starter Foreman, owner and research agents use Pi; the worker menu offers Pi, Codex and Claude
-Code. Later definitions are child-owned and named freely. Native app support, effort, permissions,
-continuation and selected-resource support are distinct contracts. Do not infer unsupported native
-behavior from the narrower starter menu or invent model selectors.
+The starter Foreman, owner and research agents use Pi; the worker menu offers Pi, Codex, Claude
+Code and Antigravity. Later definitions are child-owned and named freely. Native app support,
+effort, permissions, continuation and selected-resource support are distinct contracts. Do not
+infer unsupported native behavior from the narrower starter menu or invent model selectors.
 
 The owner reads the selected worker's `agent.json` and includes full role/task/worktree/review
 context plus absolute skill references and read-before-work instructions. For normalized
-Codex/Claude children, extension 1.5 source also supplies deterministic selected-skill references.
+Codex/Claude children (extension 1.5) and Antigravity children (1.6), the extension also supplies
+deterministic selected-skill references.
 It strips only outbound native `skills`; canonical saved selections stay complete. All other
 resource options retain their native validation and errors. There is no native registration or
-model-compliance guarantee. Factory has adopted the audited extension 1.5.0 bundle; its isolated
-native checks are recorded in the [release work record](../plans/agent-definitions.md).
+model-compliance guarantee. Factory has adopted the audited extension 1.6.0 bundle
+([audit](../plans/agentshell-0.6-audit.md)). The isolated native checks of 1.5.0 are recorded in
+the [release work record](../plans/agent-definitions.md).
 
 Pi accepts native selected skills/extensions; OpenCode accepts native skills/plugins. Claude Code,
-Copilot CLI and Cursor have native plugin-directory mechanisms. Codex and Grok reject nondefault
-native explicit resource selections in AgentShell 0.5. Native formats differ; prompt-based skill
-references do not establish native loading. No blanket all-non-Pi-unsupported rule applies.
+Copilot CLI and Cursor have native plugin-directory mechanisms. Codex, Grok and Antigravity reject
+nondefault native explicit resource selections in AgentShell 0.6. Native formats differ;
+prompt-based skill references do not establish native loading. No blanket
+all-non-Pi-unsupported rule applies.
 OpenCode's individual `SKILL.md` loading still needs native validation, and some apps need optional
 effort support beyond the current nonempty normalized field.
+
+Research setup accepts only Pi. Setup writes research as a Pi agent with Pi-only settings:
+`mcp_servers: []` and the inheritance and home-prompt exclusions. AgentShell rejects those
+settings for Codex, Claude Code and Antigravity, so setup refuses those apps for research and
+names that cause. A hand-made research definition that selects only `skills` works with them,
+because research runs in its own folder and its `AGENTS.md` names its skill. Accepting other
+research apps in setup is planned as a separate slice.
 
 Personal native preferences, credentials, tool permissions, Forgetful project requirements and the
 agent-driven Foreman -> owner -> worker responsibilities remain unchanged. Native cancellation is

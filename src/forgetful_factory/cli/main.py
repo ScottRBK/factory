@@ -80,7 +80,8 @@ def _parse_arguments() -> argparse.Namespace:
     init.add_argument('--grill-me-skill', type=Path, help='Existing unchanged grill-me SKILL.md')
     for role in ('implementation', 'review'):
         init.add_argument(f'--{role}-model', help=f'Native {role} model selector')
-        init.add_argument(f'--{role}-harness', help='Native app: pi, codex or claude_code')
+        init.add_argument(f'--{role}-harness',
+                          help='Native app: pi, codex, claude_code or antigravity')
         init.add_argument(f'--{role}-effort', help=f'Native {role} reasoning effort')
         init.add_argument(f'--{role}-skill', action='append', type=Path,
                           help='Existing local skill file; repeat for additional skills')
