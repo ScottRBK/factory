@@ -117,8 +117,8 @@ Runtime review: one new import (`resolve` from `node:path`), the two environment
 one new probe process (`python -I -c "import agent_shell"`). No new network target or file write.
 
 The zip builder reproduced the old zip byte for byte before the swap. Full Factory suite:
-868 passed, 14 skipped. Read-only `update --dry-run` from the source tree: DinoLand and
-dark-business each plan 5 replacements, 0 additions and 0 edited.
+868 passed, 14 skipped. Read-only `update --dry-run` from the source tree: DinoLand and the
+second live factory each plan 5 replacements, 0 additions and 0 edited.
 
 ## 2026-11-30 pi-forgetful refresh
 
