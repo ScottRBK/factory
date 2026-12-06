@@ -13,9 +13,9 @@ refuses to run when a current hash is missing. See the
 
 Reviewed sources:
 
-- ScottRBK/pi-agentshell-extension, commit `5acb6aabfaae7c4d889600f6a5fffbb1c412dc6b`
-  (package 1.5.0). MIT license included. Imports Node built-ins and Pi-provided peer modules.
-  Its Python worker has an independent agent-shell-py 0.5.0 lock. With explicit consent,
+- ScottRBK/pi-agentshell-extension, commit `e80d062d064e87353daed50c8a77c9107e16e0eb`
+  (package 1.6.0). MIT license included. Imports Node built-ins and Pi-provided peer modules.
+  Its Python worker has an independent agent-shell-py 0.6.0 lock. With explicit consent,
   setup runs upstream `uv sync` against the bundled lock, with source builds, dev dependencies,
   config discovery, and Python
   downloads disabled. Verified metadata is staged in an independent temporary uv workspace to
@@ -99,6 +99,26 @@ mode. Local checks need an already provisioned model cache. Review and prepare m
 5. Rebuild the zip (sorted names, deflate, 2026-01-01 timestamps, mode 0600). Update the manifest
    revision, patch hash and file hashes. Append every new hash to the history file.
 6. Run the full suite and `update --dry-run` against real factories. Record the evidence here.
+
+## 2026-12-05 AgentShell extension 1.6.0
+
+Moved from `5acb6aa` (1.5.0) to `e80d062` (1.6.0), the commit at tag `v1.6.0`. The npm tarball
+is byte-identical to the tag and has valid registry signatures and SLSA provenance. Its worker
+lock pins `agent-shell-py` 0.6.0. The full audit is in
+[agentshell-0.6-audit.md](../../../docs/plans/agentshell-0.6-audit.md).
+
+Five bundled files change: `index.ts`, `runner.ts`, `package.json`, `python/pyproject.toml` and
+`python/uv.lock`. The other six `agentshell` files, `hide-tools` and `pi-forgetful` are unchanged.
+The change adds Antigravity to the roster prompt-skill mapping. It also adds two optional
+environment variables, `PI_AGENT_SHELL_PYTHON` and `PI_AGENT_SHELL_RUNTIME_DIR`, which replace
+the bundled `.venv` when set. Factory sets neither.
+
+Runtime review: one new import (`resolve` from `node:path`), the two environment reads above, and
+one new probe process (`python -I -c "import agent_shell"`). No new network target or file write.
+
+The zip builder reproduced the old zip byte for byte before the swap. Full Factory suite:
+868 passed, 14 skipped. Read-only `update --dry-run` from the source tree: DinoLand and
+dark-business each plan 5 replacements, 0 additions and 0 edited.
 
 ## 2026-11-30 pi-forgetful refresh
 

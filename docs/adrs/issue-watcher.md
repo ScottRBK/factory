@@ -118,8 +118,9 @@ the Foreman's owner roster and native role instructions.
 
 ### Watcher integration
 
-The package requires Python 3.12+ and now pins `agent-shell-py==0.5.0` as a runtime dependency
-following the [shared-login audit](../plans/agentshell-0.5-audit.md); Slice 2 originally used 0.4.0.
+The package requires Python 3.12+ and now pins `agent-shell-py==0.6.0` as a runtime dependency
+following the [0.6.0 audit](../plans/agentshell-0.6-audit.md). Earlier pins were 0.5.0
+([shared-login audit](../plans/agentshell-0.5-audit.md)) and 0.4.0 in Slice 2.
 `uvx` installs AgentShell into the factory's isolated environment; no source checkout or separate
 AgentShell installation is needed. Pi, tmux, Git, and authenticated `gh` remain host prerequisites.
 The default controller interpreter is the factory's Python. `--agentshell-python /path/to/python`

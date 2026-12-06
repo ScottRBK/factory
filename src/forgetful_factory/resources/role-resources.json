@@ -1,19 +1,19 @@
 {
   "agentshell": {
     "repository": "git@github.com:ScottRBK/pi-agentshell-extension.git",
-    "revision": "5acb6aabfaae7c4d889600f6a5fffbb1c412dc6b",
+    "revision": "e80d062d064e87353daed50c8a77c9107e16e0eb",
     "files": {
-      "package.json": "9da69f049c32b22bc7b0f0c05be7ba3e53d7ecc4028b5b7037b74a818f311a69",
+      "package.json": "3f21b15964e59c148a474f21a740fe818bfc85ee9679e8d04d5d56f4ccfdb573",
       "LICENSE": "7e53ef0379f162ea200d90727f78313d1a3b4ecf174b1bbbcc329a52b267709b",
       "config.ts": "bd30fd8a343f2bbc608d00da8c7aa5f42d51815b86fa1682e0d1a4884149e098",
-      "index.ts": "693434561dd3a8806c831696a2277fbaf7adc2ec2b98764ab231d1dad33e6949",
+      "index.ts": "c4ec0e7af642fb1eafc3b7828b525365a16e2dd5f1e148f9ead5808ec63a8fa2",
       "jobs.ts": "84170d036e88b11410ebff6b62d8e2fe3c752f7987ec1b016d1356ff62e24d90",
       "limits.ts": "5435e6161eaeba85f2c44e015e4c5d1107168c487a5cf189de76d3d937ea3f28",
-      "runner.ts": "d2261f2c0f2ee86901d75221e2be9cb2fd0d6e160e3b8a0fad63e5cae04edb09",
+      "runner.ts": "6141a0ebbfda967f4954e8f86d1230694a1e976ef64f6cec5a32b7152260b8c9",
       "extensions/agentshell.ts": "9fb02db3e7aada6aae54af5dbd1a093f7b2c0d107b93e45933b6967142ae6ed7",
       "python/worker.py": "3dd4e8fef5a417e6b477420d189964b68b7f3645d14af6fb04d84e7241d8430c",
-      "python/pyproject.toml": "959c7a7cd99f91a4ceb626bad2dc277ea95c410d1c360263697c2a3056a55586",
-      "python/uv.lock": "e252760aac56ef507efdeaa00502ce89ef5e90b9f9c486b977dfeb4b32eb476e"
+      "python/pyproject.toml": "eb1d587068b5dcbc975253781beba270401f34e2e2771725afb50fcd6b0ff688",
+      "python/uv.lock": "f2559ab2c5011b4522dc860ec4f9464a3a37c4b81122b26a2d6f0599d91a615f"
     }
   },
   "hide-tools": {

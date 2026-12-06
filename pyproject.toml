@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Initialize a workspace factory for local repositories and GitHub work sources"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["agent-shell-py==0.5.0"]
+dependencies = ["agent-shell-py==0.6.0"]
 
 [project.optional-dependencies]
 # Audited in docs/plans/discord-py-audit.md; only the Discord relay child imports it.
