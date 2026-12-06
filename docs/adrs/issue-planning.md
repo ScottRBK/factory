@@ -175,9 +175,14 @@ there is no durable agent-receipt record or custom message queue.
 
 At restart, after completed-plan discovery, the watcher recovers draft and active Factory plans
 for the configured repositories, including plans whose issues are closed. It sends them to the
-connected Foreman before fresh issue intake. With `--new-only`, changes to recovered work still
-reach Foreman while unrelated open matches form the baseline. Restart can repeat notifications,
-so Foreman must inspect current ownership before acting.
+connected Foreman before fresh issue intake. Each cycle reads the sources before recovery, so an
+open matching issue is recovered once, with its live body and revision. Only that cycle's read
+counts: a closed or unmatched issue, or one whose source read failed in that cycle, recovers from
+the saved snapshot. After a failed read, the next successful poll sends the live issue if its
+revision differs from the snapshot. With
+`--new-only`, changes to recovered work still reach Foreman while unrelated open matches form the
+baseline. Restart can repeat notifications, so Foreman must inspect current ownership before
+acting. See the [restart replay record](../plans/restart-replay.md).
 
 [Problem alerts](watcher-problems.md) are independent of successful issue submissions. Blocked
 records are re-read by their known identities, including closed issues absent from GitHub polling.

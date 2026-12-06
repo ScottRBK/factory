@@ -152,22 +152,29 @@ class PlanningWatchTests(PlanningWatchFixture):
             ['git', '-C', str(self.workspace), 'worktree', 'list', '--porcelain'], text=True),
             registry)
 
-    def test_new_only_restart_delivers_changes_to_already_owned_issue(self):
-        # Arrange
+    def test_new_only_restart_recovers_open_issue_once_with_offline_change(self):
+        # Arrange: the open issue changes while the watcher is stopped.
         self.script({'team/app': [[[self.issue(body='Original', updated_at='revision-1')]]]})
         first = self.start('--existing')
         self.wait_until(first, lambda: len(self._messages()) == 1)
         self.stop(first)
+        original, = self._messages()
         self.terminal_log.unlink()
         self.script({'team/app': [[[self.issue(body='Answer while offline',
                                               updated_at='revision-2')]]]})
-        # Act
+        # Act: poll counts mark request entry, so 3 more prove 2 later polls completed.
         restarted = self.start('--new-only')
-        self.wait_until(restarted, lambda: len(self._messages()) == 2)
+        self.wait_until(restarted, lambda: bool(self._messages()))
+        observed = self.polls()
+        self.wait_until(restarted, lambda: self.polls() >= observed + 3)
         self.stop(restarted)
-        # Assert
-        self.assertEqual(self._messages()[-1]['body'], 'Answer while offline')
-        self.assertEqual(self._messages()[-1]['ownership_task_id'], 1)
+        # Assert: one recovery carries the live issue, not the saved copy and then a repeat.
+        recovered, = self._messages()
+        self.assertTrue(recovered['recovered'])
+        self.assertEqual(recovered['body'], 'Answer while offline')
+        self.assertNotEqual(recovered['revision'], original['revision'],
+                            'Recovery sent the saved revision with the live body')
+        self.assertEqual(recovered['ownership_task_id'], 1)
 
     def test_changed_repository_origin_pauses_reuse_of_recorded_worktree(self):
         # Arrange

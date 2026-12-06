@@ -496,6 +496,57 @@ class WatcherAlertTests(PlanningWatchFixture):
         self.assertEqual(sum(c[0] == 'create_plan' for c in state['calls']), 1)
         self.assertEqual(sum(c[0] == 'create_task' for c in state['calls']), 1)
 
+    def assert_paused_recovery_uses_snapshot(self, later_polls):
+        # Arrange: the first poll sees an edit while plan reads fail.
+        original, = self.seed((1,))
+        self.script({'team/app': [[[self.issue(1, body='Edited while stopped')]], later_polls]})
+        self.fault(fail='get_plan')
+        process = self.start('--new-only')
+        self.wait_until(process, lambda: any(a['code'] == 'recovery_read_failed'
+                                            for a in self.alerts()))
+        # Act: repair plan reads; the next recovery follows a poll without the issue.
+        self.fault()
+        self.wait_until(process, lambda: bool(self._messages()))
+        self.stop(process)
+        # Assert: recovery uses the saved snapshot, not the issue from an earlier poll.
+        recovered, = self._messages()
+        self.assertTrue(recovered['recovered'])
+        self.assertEqual(recovered['body'],
+                         'This is a placeholder description for github issue #1: Implement '
+                         'feature. The feature owner will update it after reviewing the '
+                         'issue/plan.')
+        self.assertEqual(recovered['revision'], original['revision'])
+
+    def test_paused_recovery_uses_snapshot_when_issue_stops_matching_before_repair(self):
+        self.assert_paused_recovery_uses_snapshot([[]])
+
+    def test_paused_recovery_uses_snapshot_when_source_read_fails_before_repair(self):
+        self.assert_paused_recovery_uses_snapshot('HTTP 503 unavailable')
+
+    def test_new_only_baselines_first_read_while_recovery_reads_pause(self):
+        # Arrange: #1 has a saved plan; #2 is open at startup; plan reads fail at startup.
+        self.seed((1,))
+        owned = self.issue(1, updated_at='same-revision')
+        existing = self.issue(2, updated_at='existing')
+        self.script({'team/app': [[[owned, existing]]]})
+        self.fault(fail='get_plan')
+        process = self.start('--new-only')
+        self.wait_until(process, lambda: any(a['code'] == 'recovery_read_failed'
+                                            for a in self.alerts()))
+        # Act: #3 opens during the pause, then plan reads are repaired.
+        self.script({'team/app': [[[owned, existing, self.issue(3, updated_at='new')]]]})
+        self.fault()
+        self.wait_until(process, lambda: len(self._messages()) >= 2)
+        observed = self.polls()
+        self.wait_until(process, lambda: self.polls() >= observed + 3)
+        self.stop(process)
+        # Assert: the startup read made the baseline, so only #3 is new work.
+        self.assertEqual([m['id'] for m in self._messages()],
+                         ['github:team/app#1', 'github:team/app#3'])
+        self.assertEqual(
+            [plan['external_ref'] for plan in self.planning_call('list_plans')['plans']],
+            ['github:team/app#1', 'github:team/app#3'])
+
     def test_malformed_ownership_pins_original_task_even_if_a_replacement_is_returned(self):
         original, healthy = self.seed()
         task = self.planning_call('get_task', task_id=1)

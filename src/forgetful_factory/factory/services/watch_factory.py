@@ -123,14 +123,16 @@ class WatchFactory:
                     check_watch_stop()
                     self.relay.wait(interval)
                     continue
+                # Read before recovery, so an open issue is recovered once with its live copy.
+                current = self._read_sources(sources, config, existing, state, alerts, report)
                 attempted, shared_read_failed = self._recover_blocked(
                     state, alerts, report)
                 if shared_read_failed:
                     check_watch_stop()
                     self.relay.wait(interval)
                     continue
-                shared_read_failed = self._poll_sources(
-                    sources, config, existing, state, attempted, alerts, report)
+                shared_read_failed = self._process_sources(
+                    current, config, state, attempted, alerts, report)
                 if not shared_read_failed and not state.pending_lookup:
                     alerts.clear('recovery_read')
                 check_watch_stop()
@@ -294,23 +296,36 @@ class WatchFactory:
             state.seen[subject] = work.issue.revision
         state.known[subject] = work
 
-    def _poll_sources(self, sources: tuple[TicketSource, ...],
-                      config: FactoryConfiguration, existing: bool,
-                      state: _WatchState, attempted: set[str], alerts: WatcherAlerts,
-                      report: Callable[[str], None]) -> bool:
-        shared_read_failed = False
+    def _read_sources(self, sources: tuple[TicketSource, ...], config: FactoryConfiguration,
+                      existing: bool, state: _WatchState, alerts: WatcherAlerts,
+                      report: Callable[[str], None]) -> dict[TicketSource, tuple[Ticket, ...]]:
+        current: dict[TicketSource, tuple[Ticket, ...]] = {}
         for source in sources:
             issues = self._read_issues(source, config, state, alerts, report)
             if issues is None:
                 continue
             if not existing and source not in state.baselined:
                 self._baseline_source(source, issues, state, report)
-            if state.manual_pause or shared_read_failed:
-                continue
+            current[source] = issues
+        live = {issue.id: issue for issues in current.values() for issue in issues}
+        for reference, work in state.blocked.items():
+            # Recovery uses only this cycle's live issue. Without one (a closed or unmatched
+            # issue, or a failed read), recovery uses the saved snapshot.
+            work.issue = live.get(reference)
+        return current
+
+    def _process_sources(self, current: dict[TicketSource, tuple[Ticket, ...]],
+                         config: FactoryConfiguration, state: _WatchState,
+                         attempted: set[str], alerts: WatcherAlerts,
+                         report: Callable[[str], None]) -> bool:
+        for source, issues in current.items():
+            if state.manual_pause:
+                return False
             repository = self._repository_for_source(config, source)
-            shared_read_failed = self._process_source(
-                source, issues, repository, state, attempted, alerts, report)
-        return shared_read_failed
+            if self._process_source(
+                    source, issues, repository, state, attempted, alerts, report):
+                return True
+        return False
 
     def _process_source(self, source: TicketSource, issues: tuple[Ticket, ...],
                         repository: RepositoryReference, state: _WatchState,
@@ -356,7 +371,6 @@ class WatchFactory:
                         report: Callable[[str], None]) -> bool:
         for issue in issues:
             if issue.id in state.blocked:
-                state.blocked[issue.id].issue = issue
                 continue
             if self._skip_issue(issue, state, attempted):
                 continue

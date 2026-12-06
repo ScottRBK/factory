@@ -92,6 +92,10 @@ DoD or prove that a model followed it. Existing factories are not automatically 
 
 ### Recent delivered changes
 
+- [Restart replay](plans/restart-replay.md): the watcher reads GitHub before it recovers saved
+  plans. An open issue is now sent once at restart, with its live body and revision. Before, an
+  issue with comments added after intake was sent twice: first the saved snapshot, then the live
+  copy.
 - [AgentShell 0.6.0 and extension 1.6.0](plans/agentshell-0.6-audit.md) add Antigravity (`agy`)
   workers. Setup offers Antigravity as worker app 4. Research setup stays Pi-only; its refusal
   now names the real cause, the Pi-only research definition. Making research setup accept other
