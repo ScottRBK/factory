@@ -13,10 +13,12 @@ anything; ask about missing choices rather than choosing models or permissions f
 
 ## 1. Identify the workspace and the change
 
-Use `FACTORY_WORKSPACE` to locate `.factory/factory.toml`. Follow its `foreman_agent_file`
-reference, then affected `agent_file` references. Read those agent.json files and instructions.
-Confirm the workspace with the user if paths disagree. Settings contain references, not credentials;
-leave native credential files and secret values unread.
+Use `FACTORY_WORKSPACE` to locate `.factory/factory.toml` and check its `[runtime]` setting
+(`tmux` when omitted, or `herdr`). On `tmux`, follow `foreman_agent_file` and child `agent_file`
+references; on `herdr`, inspect `.factory/agents/<name>/` folders directly or run
+`"$FACTORY_HERDR_LAUNCH" --list`. Read affected `agent.json` files and instructions. Confirm the
+workspace with the user if paths disagree. Settings contain references, not credentials; leave
+native credential files and secret values unread.
 
 Identify what the user wants: agent configuration, local skills, connection changes or setup repair.
 Use the installed `forgetful-factory init --help` to check available options. If the command is not
@@ -40,9 +42,14 @@ another session for these edits. After each change, warn the user when it takes 
 
 - Agents read skill files and the Definition of Done from disk. Any agent that reads a file after
   your edit sees the new content, even before reload.
-- Your own loaded skills, roster selections and extensions refresh only after the user runs
-  native `/reload`. Reload can cancel extension jobs, including running delegated agents, so
-  advise reloading while Pi is idle and no delegated work runs.
+- Your own loaded skills, roster selections and extensions refresh with `/reload` only on Pi.
+  Reload can cancel extension jobs, including running delegated agents, so advise reloading while
+  Pi is idle and no delegated work runs.
+- On `herdr`, child roles are discovered live from `.factory/agents/<name>/` via
+  `"$FACTORY_HERDR_LAUNCH" --list` with no `AgentShell` roster or extension reload: launching or
+  restarting a child terminal picks up role edits immediately. `/reload` is Pi-specific; non-Pi
+  Foreman harnesses (`claude_code`, `codex`, `opencode`) have no `/reload`, so Foreman skill or
+  launch changes need a user-led restart (section 5).
 - Foreman launch settings (model, effort, cwd, environment or top-level resource selection) need
   a user-led restart (section 5), not reload.
 
@@ -103,12 +110,19 @@ silently install, restart or adopt this behaviour on an existing workspace.
 Discuss each affected role in plain language: Foreman coordinates, feature-owner plans and manages
 features, research gathers context, implementation changes code, and review checks it independently.
 
-- Foreman and feature-owner use Pi for conversation tracking. Starter names are editable; choose
-  agents by their configured descriptions and responsibilities, not fixed roster names.
+- On `tmux`, Foreman and feature-owner use Pi for conversation tracking. On `herdr`, Foreman
+  supports `pi`, `claude_code`, `codex`, and `opencode`, and feature-owner supports all five
+  harnesses (`pi`, `claude_code`, `codex`, `opencode`, `antigravity`). Starter names are editable;
+  choose agents by configured descriptions and responsibilities, not fixed roster names.
 - Each agent.json has exactly `agent` and `roster`. The agent contains name, description,
   agent_type, model and effort, with optional cwd and resources. The roster contains enabled and
   roles; each child entry contains only a local relative or absolute `agent_file`.
   Children own their settings.
+- On `herdr`, `.factory/agents/<name>/` folders are discovered dynamically via
+  `"$FACTORY_HERDR_LAUNCH" --list` without `roster` pointers in parent `agent.json` files. Add a
+  role by creating `.factory/agents/<name>/AGENTS.md` and optional `skills/` and `agent.json`
+  (inheriting Foreman defaults if `agent_type`/`model` are omitted), then note in Foreman or
+  feature-owner `AGENTS.md` when to use it.
 - factory.toml contains repositories, watcher labels, Forgetful settings, execution_enabled and
   the Foreman reference. Agent models, effort and skills belong only in their agent documents.
 - For a fresh factory, public init provisions the whole starter team once. Assisted setup saves
@@ -117,11 +131,11 @@ features, research gathers context, implementation changes code, and review chec
 - Preserve exact native catalog selectors. Model listing may read native settings and contact
   catalog services; it does not prove model access, supported effort or permissions. Ask before
   live inference, installations or changes to shared accounts.
-- Pi and OpenCode support skill paths. Claude Code, Copilot CLI and Cursor support native plugins
-  that can bundle skills. Broader Factory app support is a separate phase. Codex, Claude Code and
-  Antigravity selected skills use the approved full briefing and explicit read-before-work prompt
-  path through the owner and extension. Keep native defaults; do not add unsupported Pi discovery
-  options.
+- Pi and OpenCode support skill paths (`skills.paths`). Claude Code supports native plugins that
+  bundle skills (`--plugin-dir`); `herdr` packages Claude Foreman skills in
+  `.factory/agents/foreman/plugin/` plus `CLAUDE.md` (`@AGENTS.md`, `@APPEND_SYSTEM.md`). Codex,
+  Claude Code, and Antigravity child roles use the approved briefing, `AGENTS.md`,
+  `APPEND_SYSTEM.md`, and explicit read-before-work skill paths. Keep native defaults.
 
 Change only agreed fields in the selected agent.json. Resolve resources and cwd relative to that
 file. Starter Foreman, feature-owner and research definitions deliberately keep their role cwd and
@@ -192,6 +206,21 @@ and closes it when stopped; managed watch borrows the standalone Foreman. Stoppi
 leaves this conversation open, but Foreman exit stops its watcher without replacement.
 Unknown liveness never authorizes a replacement; preserve the recovery checks above.
 
+On `herdr`:
+
+- Adding or editing child role folders under `.factory/agents/<name>/` needs no `/reload` or
+  parent `agent.json` edits; `"$FACTORY_HERDR_LAUNCH" --list` and the next `hc run` see changes
+  immediately, while already-running child terminals keep their launch settings until replaced.
+- `foreman --attach` prints `hc attach <terminal_id>` (with `HC_SESSION=<session>` when
+  non-default; detach with `Ctrl+\`). Stopping a live managed watcher with
+  `"$FACTORY_COMMAND" watch --stop --workspace "$FACTORY_WORKSPACE"` keeps persistent Foreman
+  alive; stop the watcher and confirm delegated child terminals have finished or been cleaned up
+  (`hc kill <worker> && hc rm <worker>`) before exiting Foreman for a user-led restart or
+  `forgetful-factory update`.
+- Never run `hc server stop` in the user's shared `default` `hc` session: it stops every
+  terminal in that session, including unrelated user work. Terminate only the Factory terminals
+  you started.
+
 Only incomplete FIRST setup needs finalization. An independent Foreman can finish it without
 exiting. After stopping watching and confirming delegated work stopped, run:
 
@@ -204,9 +233,12 @@ the same conversation and never clears uncertain delivery. No runtime roster cop
 model/resource fingerprint exists. Failure preserves files and leaves first setup incomplete.
 If native installation or sign-in needs user input, use an attended terminal.
 
-After success, ask the user to run native `/reload` while idle and with delegated work stopped.
-It reloads the roster and extensions in the same conversation and can cancel extension jobs.
-Do not queue reload during finalization.
+After success, on Pi (`tmux` or Pi Foreman on `herdr`), ask the user to run native `/reload` while
+idle and with delegated work stopped; it reloads the roster and extensions in the same conversation
+and can cancel extension jobs. On non-Pi `herdr` Foreman (`claude_code`, `codex`, `opencode`),
+`/reload` is unavailable: child `.factory/agents/<name>/` changes apply on the next `hc run`, while
+root Foreman launch or skill changes use a user-led restart. Do not queue reload during
+finalization.
 
 In assisted setup, you start the watcher from this conversation after validation and the user's
 reload. This is your responsibility, not a separate CLI launch prompt or a second Foreman.

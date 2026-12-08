@@ -10,8 +10,9 @@ Factory coordinates GitHub issues, Forgetful plans/tasks and a configurable agen
 workflow is implemented; [current status](plan.md#current-status) records verified revisions,
 installation evidence and remaining validation work.
 
-- Setup selects repositories, a shared native Pi profile, Forgetful access and agent definitions.
-  Each agent owns its model, effort, resources and child references in `agent.json`.
+- Setup selects repositories, a runtime (`tmux` or `herdr`), role harnesses and models (with a
+  shared native Pi profile when any role uses Pi), Forgetful access and agent definitions. Each
+  agent owns its model, effort, resources and child references in `agent.json`.
 - The watcher creates or recovers an issue plan, ownership task and ordinary-issue Git worktree
   before notifying Foreman. Epics leave repository/worktree selection to the feature-owner.
   New plan context contains a bounded recovery placeholder; owner guidance requires reading the
@@ -29,11 +30,12 @@ installation evidence and remaining validation work.
   CLI reads stay serial. The completed state authorizes disposal of dirty files and extra commits.
 - Plain watch owns and closes its Foreman. A managed watcher borrows the persistent setup or
   standalone Foreman's connection. General attachment to arbitrary terminals remains planned.
-- Foreman's optional extension uses the configured Forgetful server/project for its planning UI
-  and opt-in automatic memory. It has separate authentication from the CLI. Local SQLite planning
-  works through the CLI; CLI-backed/local extension support remains future work. Its
-  `forgetful.json` takes the extension's own settings, resolved by the extension's loader; Factory
-  refuses only the keys it sets (server, authentication, log folder, panel) and unknown keys.
+- On `tmux`, Foreman's optional extension uses a Forgetful HTTP server for its planning UI and
+  opt-in automatic memory, with separate `forgetful.json` and auth; CLI/local SQLite planning uses
+  CLI commands. On `herdr`, Foreman and Feature Owner omit `pi-forgetful` and `forgetful.json`,
+  using the CLI-backed `forgetful-memory` skill across both local SQLite and remote servers plus
+  an opt-in `forgetful-factory herdr-mod --export` UI mod
+  ([Herdr memory](adrs/herdr-forgetful-memory.md)).
 
 Planning safety failures pause affected work and alert Foreman. Shared failures can pause intake;
 uncertain writes or delivery require reconciliation, not automatic replay or replacement. Lifecycle
@@ -57,8 +59,8 @@ those contracts for external systems. GitHub is the current provider, not the do
 | `forge/` | Repositories and change requests: the `Forge` port, with the GitHub adapter. |
 | `planning/` | Plans and tasks: `PlanStore` and `PlanningSetup`, with the Forgetful adapters. |
 | `workspace/` | Local checkouts and worktrees: `LocalRepositories`, `Worktrees` and Git adapters. |
-| `agents/` | The agent team: `AgentTeam`, `ForemanTerminal`, AgentShell and Pi adapters. |
-| `runtime/` | Where a session runs: the `SessionHost` port and the tmux adapter. |
+| `agents/` | The agent team: `AgentTeam`, `ForemanTerminal`, AgentShell, Herdr and Pi adapters. |
+| `runtime/` | Where a session runs: the `SessionHost` port with `tmux` and `herdr` adapters. |
 | `channels/` | How people reach the Foreman: `Channel` (terminal) and `ChatChannel` (Discord). |
 | `shared/` | Plumbing without business rules: errors, watch stop, commands, files, installs. |
 | `configuration.py` | Expose validated configuration loading to package consumers. |
@@ -99,11 +101,15 @@ classDiagram
     TomlConfigurationStore ..|> ConfigurationStore
     GitRepositories ..|> LocalRepositories
     AgentShellTerminal ..|> ForemanTerminal
+    HerdrForemanTerminal ..|> ForemanTerminal
     BorrowedForemanTerminal ..|> ForemanTerminal
     BorrowedForemanTerminal --> ForemanOwner
     StartForeman --> PersistentForeman
     WatchStatus --> PersistentForeman
     AgentShellOwner ..|> PersistentForeman
+    HerdrForemanOwner ..|> PersistentForeman
+    TmuxHost ..|> SessionHost
+    HerdrHost ..|> SessionHost
     PiAgentTeam ..|> AgentTeam
     ForgetfulSetup ..|> PlanningSetup
     <<interface>> Ticketing
@@ -111,6 +117,7 @@ classDiagram
     <<interface>> LocalRepositories
     <<interface>> Forge
     <<interface>> ForemanTerminal
+    <<interface>> SessionHost
     <<interface>> AgentTeam
     <<interface>> PlanningSetup
     <<interface>> PersistentForeman
@@ -135,32 +142,20 @@ import or call graph.
   Owned owner/controller children receive and validate lifecycle values through their launch JSON.
   There is no user timeout flag, environment override, saved setting or global time scaling.
   See [deadline composition](adrs/development-checks.md#explicit-deadline-composition).
-- First initialization gathers shared-Pi-profile consent and native model choices, validates
-  repositories, selects or explicitly creates a project, and ensures labels. Wizard choices are
-  transient: TOML stores factory settings and one Foreman file pointer; each generated `agent.json`
-  owns its settings, selected resources and child references. Descendants are provisioned first.
-  Shared consent, completion and audited resources live directly under `.factory`, outside agent
-  directories. A partial first-init retry accepts matching definitions without reformatting;
-  different or invalid preserved definitions cause a clear refusal, not silent choice loss.
-  Starter names are templates, not runtime identifiers imposed on later edits.
-  Successful manual setup lists starter skill folders and a copyable watch command. The terminal
-  launch offer follows release of the init lease; Yes hands off to ordinary watch, including its
-  separate issue-scope choice and owned cleanup. Assisted setup/finalization has no CLI launch
-  offer.
-  Ordinary repeated init preserves files without prompts, catalog/backend calls or synchronization.
-  First manual completion also offers DoD starting presets or a real Foreman discussion. Confirmed
-  Markdown is saved outside feature worktrees, not in TOML. Discussion leaves first setup incomplete
-  without inventing a policy; finalization can confirm it or start/return to the setup conversation.
-  Existing agreements and ordinary repeated init are preserved without migration. Foreman guidance
-  reads this file before planning/completion, passes it to owners and seeks approval for changes to
-  open plans. These are agent instructions, not Python enforcement of completion policy.
-  First completion and explicit finalization check Forgetful access and planning permissions before
-  recording a simple completion receipt. There is no model/resource fingerprint. Server checks may
-  start native browser sign-in. A bounded public-policy request controls the browser notice without
-  sending credentials or replacing access checks. The profile port delegates resources,
-  installation, project creation and sign-in/checks to adapters. Credentials stay native.
-  Forgetful installation selects an existing Python 3.12 independently of Factory's interpreter,
-  checks prerequisites before requesting installation consent, and never downloads Python.
+- First initialization gathers runtime, role harnesses/models, shared Pi consent (only when `'pi'`
+  is selected on `herdr`, lazily during interactive `init` if deferred), repositories, project and
+  labels. Wizard choices are transient: TOML stores factory settings, optional `[runtime]`, and
+  one Foreman file pointer; each generated `agent.json` owns its settings and child references
+  (no migration on repeated init; matching partial retries succeed, conflicting ones refuse).
+  Shared consent, completion, audited resources and confirmed DoD Markdown live directly under
+  `.factory`. Starter names are templates, not fixed runtime IDs. Manual setup prints starter skill
+  folders, a copyable watch command, and offers terminal watch after lease release (assisted setup
+  omits CLI watch). Initial/finalized completion checks Forgetful project/tool access (supporting
+  attended native browser sign-in without handling credentials); Forgetful installation selects an
+  existing Python 3.12 without downloading Python. `AgentTeam` uses provider-neutral profile
+  methods (`choose_shared_profile`, `save_profile_choice`, `shared_profile`, `uses_shared_profile`),
+  omitting `PiInstall` and `.factory/pi-profile.json` on zero-Pi `herdr` setups while verifying
+  `HarnessCliInstall` PATH binaries.
 - Forgetful settings identify the native CLI, project and database/endpoint. Watcher and agents
   share one CLI cwd/configuration scope through `FACTORY_FORGETFUL_DIR` and
   `FACTORY_FORGETFUL_CONFIG_DIR`; XDG is overridden per Forgetful command, not for the whole agent.
@@ -224,89 +219,36 @@ import or call graph.
   without resetting or deleting work. An `epic` label defers worktree selection to the owner.
   Valid owner-recorded cleanup permits an absent merged tree only after read-only origin/path and
   registration checks. Missing unmarked or pending trees still require reconciliation.
-- Starter Pi definitions select local skills/extensions and disable automatic personal/project
-  resource discovery, native MCP and home `SYSTEM.md`; native instruction loading stays enabled.
-  These defaults belong to `agent.json`, not the controller. Edited resource options pass through;
-  omitted options retain native SDK defaults. Shared settings and append/context files may apply.
-  Model listing has a separate loading policy. This is not a security sandbox.
-- The managed memory entrypoint obtains `FACTORY_FOREMAN_AGENT_FILE` only from root launch wiring.
-  It reads preferences beside that lexical file, regardless of display name or location. Its REST
-  mapping accepts only root or exact terminal `/mcp` URLs and preserves proxy prefixes. These rules
-  do not restrict native CLI-only targets. Separate optional `token_env` authentication must grant
-  access to the fixed project before automatic model work. Queues use workspace storage partitioned
-  by target, credential identity and project; source inspection retains the trusted Pi cwd.
-  Selected managed resources are validated without making them mandatory for edited legacy roots.
-  See the [memory ADR](adrs/foreman-memory.md) for runtime, file bounds and policy gates.
-- Foreman requires selected Foreman/maintenance guidance and the audited AgentShell entry point.
-  Definition location does not require resource co-location. Maintenance guidance explains direct
-  configuration edits, reload/restart and explicit first finalization. No registration ledger,
-  generated roster copy or skill synchronization remains. Required guidance follows portable
-  folder rules with lexical symlinks and cycle/ambiguity checks. Workflow skill folder names remain
-  a Factory convention; YAML, native metadata and ignore files remain native responsibilities.
-  Selected paths do not prove model compliance. See the
-  [onboarding ADR](adrs/agent-onboarding.md) and [validation record](plans/agent-onboarding.md).
-- Assisted init provisions the selected starter team without a completion receipt and starts a
-  detached owner retaining the AgentShell Foreman. Private state and its Unix socket remain under
-  `.factory/runtime/foreman`. The process acquires its lifetime lock and checks old state/socket
-  safety synchronously before starting its event loop; the same descriptor remains held through
-  asynchronous cleanup. No background file-open thread or replacement authority is added.
-  Setup instructions distinguish setup from delivery; Python refuses
-  watching before completion. The full configured roster exists already and is not a sandbox.
-  Explicit finalization validates first setup and writes the receipt last, without rewriting agent
-  definitions or clearing uncertainty. Newly approved missing home consent is saved separately,
-  without recreating templates. Native `/reload` refreshes child selections in the same
-  conversation. Root launch changes need a user-led restart; no seamless self-restart is provided.
-- `foreman` starts the configured root without a watcher; `foreman --attach` enters its existing
-  owned terminal. These use the same lease, owner protocol, consent and uncertainty protections as
-  assisted setup. They neither discover arbitrary terminals nor replace an uncertain session.
-- `update` brings `.factory/resources` up to the installed bundle. Each file is current, replaced
-  (its hash is an earlier shipped hash in `role-resources-history.json`), added or edited. An
-  edited file stops the whole update unless `--force` backs it up first. All new files are
-  staged before any rename. A real update needs the workspace lease and a stopped Foreman
-  owner; the user stops delegated workers first. `--dry-run` only reads. Agent definitions and
-  data are never written. A runtime that no longer matches the AgentShell lock is installed
-  from that lock unless `--no-install-role-runtime`. Removal of files that a bundle drops is
-  deferred. See the [update ADR](adrs/role-resource-update.md).
-- The owner manages at most one watcher child and relays its notifications through the held
-  AgentShell session. Borrowed close disconnects only that watcher. Startup events, actual process
-  exit and captured terminal identity supply readiness/liveness. A pidfd, pinned to the live pane
-  worker and revalidated against its target, observes pane loss independently of tmux queries.
-  Worker-only exit remains uncertain; SDK exit observation can confirm Pi stopped. No live
-  model/effort/resource inspection is added. Unknown state never authorizes replacement. Native tmux
-  client commands only enter/switch the user's UI; AgentShell handles notification delivery.
-- Starter Foreman, owner and research definitions select their role cwd and native instructions.
-  Research calls omit cwd overrides and pass absolute repository/worktree and AGENTS.md paths for
-  read-only inspection. Implementation/review definitions omit cwd for assigned-worktree calls.
-  These are responsibilities, not fixed names; preserve custom valid definitions and surface genuine
-  conflicts. A conflicting call alone never authorizes removing configured cwd. Omitted root cwd
-  inherits the CLI cwd. Foreman's preserved `APPEND_SYSTEM.md` is read through guidance, not sent
-  as an opening prompt. The extension reads child-owned definitions one level at a time. A roster
-  selector does not configure the running parent's model/resources; Factory launches the actual
-  root settings. The worker independently pins AgentShell 0.6. Native `max_sub_agent_depth` must be
-  at least 1 for owner delegation; Factory never changes that shared preference.
-- Foreman alone dispatches owners. Its guidance defaults to delegating feature work; direct work
-  requires an explicit user instruction in its conversation. Routine coordination and approved
-  maintenance remain its responsibility. Blocked delegation cannot authorize taking over or ignoring
-  safety checks. Skills describe versioned ownership claims, grill-me, clarification, task planning
-  and safe continuation. Native job status/history has recovery limits;
-  unknown liveness stops replacement. These agent actions are instructed behavior, not Python
-  enforcement. Execution-enabled setup adds implementation/review starter definitions. Those
-  workers start in an assigned worktree; prompts retain the full role/task/review briefing and
-  selected skill-file references. Normalized Codex/Claude/Antigravity calls additionally receive
-  explicit read-before-work references, without unsupported native skill forwarding. Canonical
-  selections remain intact for resume checks. Pi/OpenCode retain native skill support. Factory's
-  execution permission remains separate from agent names. Owner guidance directs implementation
-  calls to use `auto_approve=true`; Codex then bypasses approvals and its sandbox. Research/review
-  permissions are unchanged. This is parent-supplied policy, not Python enforcement or a global
-  settings change. Repository gates remain; Codex resume limitations still require effective-policy
-  checks.
-  Implementation workers open or reuse PRs and own exact-commit CI; the owner verifies the evidence,
-  arranges one independent review per repository PR and controls merge. After review, it accepts
-  the implementation agent's reported fixes when required exact-final-commit CI passes, without
-  another code-review pass.
-  Required approvals and gates remain; unresolved blockers or conflicting review requirements go to
-  Foreman. PR creation may precede PR-triggered CI, but implementation completion still requires
-  passing checks. These remain agent instructions, not Python enforcement.
+- On `tmux`, starter Pi definitions select local skills/extensions (`agentshell.ts`, `hide-tools`,
+  and optional `pi-forgetful/factory.ts`) and disable automatic personal/project resource discovery,
+  native MCP and home `SYSTEM.md` (`agent.json` policy, not a sandbox). On `herdr`, starter roles
+  disable child `roster` lists, omit `agentshell.ts` and `pi-forgetful`, and accept `pi`,
+  `claude_code`, `codex`, `opencode` or `antigravity` across Foreman, Feature Owner, Research,
+  Implementation and Review. Claude Foreman packages `CLAUDE.md` (`@AGENTS.md` + `@APPEND_SYSTEM.md`)
+  and a local `.claude-plugin/plugin.json` bundle; Codex, OpenCode and Antigravity load `AGENTS.md`,
+  `APPEND_SYSTEM.md` and skills via `.factory/runtime/herdr/launch-role` (`HerdrRoleLauncher`).
+- Managed memory on `tmux` reads preferences beside `FACTORY_FOREMAN_AGENT_FILE` with fixed-project
+  REST URLs and optional `token_env` ([memory ADR](adrs/foreman-memory.md)). On `herdr`, Foreman
+  and Feature Owner use the CLI-backed `forgetful-memory` skill with `--local` / `--server` parity.
+- Selected Foreman guidance requires audited skills (`foreman`, `factory-maintenance`, plus
+  `herdr-delegation` on `herdr`), `AGENTS.md`/`APPEND_SYSTEM.md` on `herdr` (plus `CLAUDE.md` and
+  local plugin for `claude_code`), or `agentshell.ts` on `tmux`. On `tmux`, Pi `/reload` refreshes
+  child rosters; on `herdr`, new/edited `.factory/agents/<name>/` folders apply immediately on
+  the next `hc run`, while root Foreman edits need a user-led restart
+  ([onboarding ADR](adrs/agent-onboarding.md)).
+- Assisted init and standalone `foreman` start a detached owner (`AgentShellOwner` on `tmux`,
+  `HerdrForemanOwner` via `HerdrClient` `hc connect --json` on `herdr`) with lifetime lock, state
+  and `pidfd` liveness. Plain `watch` runs `AgentShellTerminal` or `HerdrForemanTerminal` (tailing
+  OSC 7501 hooks and `0600` `events.jsonl` for ready/replies, delegating via `hc run`/`hc send`/
+  `hc wait`, tracking `FACTORY_AGENT_SESSION_ID` + cold `--resume`, and passing child scope through
+  `.factory/runtime/herdr/root-env.json` and `terminals/`). Unknown state never auto-replaces.
+- `update` updates `.factory/resources` atomically against `role-resources-history.json` hashes with
+  stopped-owner guards, `--force` edited backups, `--dry-run`, and (on `tmux`) AgentShell lock
+  reinstall ([update ADR](adrs/role-resource-update.md)).
+- Execution-enabled setups dispatch owners to assigned worktrees; owner guidance covers `grill-me`,
+  worktree creation, implementation/review dispatch (`auto_approve=true` on Codex bypasses sandbox),
+  PR creation, exact-commit CI evidence, and merge approval. Implementation/review remain agent
+  instructions, not Python enforcement ([feature delivery](adrs/feature-delivery.md)).
 - Readiness proves startup; terminal acknowledgement proves submission, not receipt or inference.
   [GitHub revisions](adrs/issue-watcher.md) cover issue fields and comments; unfinished plans replay
   after restart. This deliberately permits repeat notifications without a custom queue. A cancelled
@@ -354,136 +296,69 @@ The [development-checks ADR](adrs/development-checks.md) explains enforced impor
   maintenance guidance and the boundary between implemented setup and the Foreman-first proposal.
 - [Discord channel](adrs/discord-channel.md): a relay child of plain `watch` and a chat thread
   carry Foreman text and allowed @mentions, also during polls; live Discord check pending.
+- [Herdr runtime](adrs/herdr-runtime.md): native `hc connect` JSON-RPC 2.0 `SessionHost`,
+  `HerdrForemanTerminal`, `HerdrForemanOwner`, `launch-role` delegation, and UI labels (Stage 1).
+- [Role harnesses](adrs/herdr-role-harnesses.md): multi-harness Feature Owner & Research,
+  `FACTORY_AGENT_SESSION_ID` + cold `--resume`, and CLI PATH checks (Stage 2).
+- [Herdr memory](adrs/herdr-forgetful-memory.md): CLI-driven `forgetful-memory` skill with local
+  SQLite/server parity and opt-in `herdr-mod --export` dashboard mod (Stage 3).
+- [Foreman harnesses](adrs/herdr-foreman-harnesses.md): provider-neutral `AgentTeam`, `pi` arch
+  guard, multi-harness Foreman (`pi`, `claude_code`, `codex`, `opencode`, `antigravity`), and
+  zero-Pi setup (Stage 4).
 ## Source navigation
 
 Paths below are relative to `src/forgetful_factory/`:
 
-- CLI entry: `cli/main.py`, line 853; init: line 627; project choice: line 411;
-  numbered choices: line 225; worker setup: line 571; completion/skill folders: line 586;
-  optional manual launch: line 653.
-  New-setup orchestration: line 770; memory choices: line 529; REST eligibility: line 564.
-  Public numbered parser: `cli/numbered_selection.py`, line 6; finalization: line 704 in main.
-  Adapter wiring: `cli/bootstrap.py`, lines 77 and 119; ticketing registry and source checks:
-  lines 43 and 88; GitHub CLI preflight: line 128; selected root launch: line 157.
-  Tickets and port: `ticketing/model.py`, line 38; `ticketing/ports.py`, line 6. GitHub Issues:
-  `ticketing/adapters/github.py`, lines 49, 53, 124 and 143. Forge port: `forge/ports.py`, line 6;
-  GitHub remotes and pull request URLs: `forge/adapters/github.py`, lines 8 and 19.
-  Deadline policies: `cli/deadlines.py`, line 9; AgentShell deadlines: `agents/model.py`, line 139.
-- Workflows: `factory/services/initialise_factory.py`, line 37; `factory/services/watch_factory.py`,
-  line 63; private run state: line 39; `factory/services/scaffold_issue.py`, line 38.
-  Standalone Foreman: `factory/services/start_foreman.py`, line 14. DoD selection, confirmation
-  and deployment draft: `factory/services/definition_of_done.py`, lines 9 and 57; the agreement
-  file: `factory/adapters/markdown_agreement.py`, line 7.
-  Public cleanup validation: `factory/services/cleanup_marker.py`, line 15; error type: line 11.
-  Problem types and formatting: `factory/model/watcher_problems.py`, lines 140 and 172;
-  Shared identity/repository checks: `factory/services/factory_records.py`, lines 17–135;
-  pre-create checks: `factory/services/scaffold_issue.py`, line 89; read-only lookup/recovery:
-  lines 177 and 233; placeholder creation: line 189; worktree names: line 32.
-  Cleanup: `factory/services/cleanup_completed.py`, lines 51–192, 367–462; ticket scope: line 265;
-  receipt contract: `factory/ports.py`, lines 20–62; durable storage:
-  `factory/adapters/cleanup_receipts.py`, lines 60–129.
-- Planning: `planning/ports.py`, lines 7 and 11 (`PlanStore` adds `owns` and `backend_identity`);
-  `planning/adapters/forgetful/plan_store.py`, line 13; read classification/validation: lines 26–81;
-  shared scope/checks: `planning/adapters/forgetful/connection.py`, lines 14 and 128; project
-  listing/creation: lines 101 and 111.
-- Worktrees: `workspace/ports.py`, line 27; read/safety failures: lines 14 and 18;
-  `workspace/adapters/git/worktrees.py`, line 33; inspection: line 66; write boundary: line 106.
-  Common identity: line 41; target: line 54; absence: line 83; disposal/checks: lines 200–359.
-  Repository root/origin inspection: `workspace/adapters/git/repositories.py`, line 19.
-  Watch-local cancellation: `shared/watch_stop.py`; native, delivery and wait checkpoints
-  preserve stop intent if a finalizer discards KeyboardInterrupt; bounded close remains unguarded.
-- Authentication notice: `planning/adapters/forgetful/authentication.py`, line 10; public
-  metadata only.
-- Agent team: `agents/adapters/pi/agent_team.py`, line 46; selected guidance: line 249; consent
-  persistence: line 140; unselected-memory notice: line 277; saved native home:
-  `agents/adapters/pi/native_home.py`, line 11. `agents/adapters/pi/coordinator_profiles.py`,
-  line 29; memory preferences: line 87; `agents/adapters/pi/worker_profiles.py`, line 16. Starter
-  templates live under `resources/`. Contracts: `AgentTeam` in `agents/ports.py`, line 38;
-  `PlanningSetup` in `planning/ports.py`, line 38 (`planning/adapters/forgetful/setup.py`, line 9).
-  Bundle reads/update: `agents/adapters/pi/role_resources.py`, lines 23, 48 and 80; update command:
-  `cli/resource_update.py`, line 22; stale-file check: line 90 in the team.
-- Tool installs: `ToolInstaller` in `factory/ports.py`, line 81; one installer per
-  tool: `agents/adapters/pi/runtime_install.py`, `agents/adapters/agentshell/runtime_install.py`,
-  `runtime/adapters/tmux.py` and `planning/adapters/forgetful/install.py`; plumbing:
-  `shared/installation.py`. Init offers absent tools before unready ones
-  (`factory/services/initialise_factory.py`, line 21), in the order of `cli/bootstrap.py`, line 62.
-- Transient wizard choices: `agents/model.py`, line 17.
-  Root definition schema/paths: `agents/adapters/pi/agent_definitions.py`, lines 73 and 86.
-  File checks and conflict-safe definition writes: `shared/resource_files.py`,
-  lines 18 and 46; selected guidance walk: `agents/adapters/pi/selected_skills.py`, line 31.
-  `tests/test_local_skills.py` covers preservation, not native loading or discovery.
-- Model discovery: `agents/adapters/agentshell/model_catalog.py`, line 10; controller:
-  `agents/adapters/agentshell/controller.py`, line 322; host choice: line 143; child launch
-  validation: line 168; pane identity and worker pinning: `tmux_host.py` beside it, lines 9 and 28.
-  Session host: `runtime/ports.py`, line 4; tmux: `runtime/adapters/tmux.py`, line 28. Channel:
-  `channels/ports.py`, lines 6 and 16 (chat); terminal: `channels/adapters/terminal.py`, line 8.
-  Discord: `channels/adapters/discord/link.py`, line 25, and `relay.py`, line 78; chat rules:
-  `factory/services/chat_relay.py`, line 29; Foreman replies: controller line 28. Started by path or
-  module name: `agents/adapters/agentshell/launch.py`; bundled resources: `shared/resources.py`.
-- Setup lifecycle: `agents/adapters/agentshell/owner.py`, line 104;
-  synchronous lock/startup: lines 63 and 80; process entrypoint: line 464;
-  client: `agents/adapters/agentshell/owner_client.py`, line 112;
-  borrowed terminal: `agents/adapters/agentshell/borrowed_terminal.py`, line 11;
-  private runtime and launcher: `agents/adapters/agentshell/foreman_runtime.py`, lines 11 and 24.
-- Lifecycle status: `factory/services/watch_status.py`, line 10; owner report:
-  `agents/adapters/agentshell/owner_client.py`, line 201; plain watcher:
-  `factory/adapters/watch_status.py`, lines 98, 135, 231 and 253. Optional observer startup follows
-  admission; observation wraps terminal calls without changing owned/borrowed cleanup.
-- Configuration: `factory/model/configuration.py`, lines 15 and 57; Forgetful settings:
-  `planning/model.py`, lines 13 and 72; public loader: `configuration.py`, line 9.
-- Public-boundary tests: `tests/test_init.py`, `tests/test_planning_setup.py`,
-  `tests/test_planning_watch.py`, `tests/test_owner_profiles.py`, `tests/test_setup_completion.py`
-  and `tests/test_watch.py`. `tests/test_watch_status.py` covers both lifecycle sources through
-  public CLI calls and external boundary doubles. `tests/test_watch_status_review.py` exercises
-  review corrections and socket peer identity through the same approved boundaries.
-  `tests/test_planning_adapter.py` checks native
-  planning replies through public adapter reads, without full watcher setup per input.
-  `tests/test_init_launch.py` exercises terminal-only launch, decline,
-  cancellation, copied commands and assisted exclusions. `tests/test_project_onboarding.py` covers
-  project selection/creation.
-  `tests/test_definition_of_done.py` checks public setup persistence, confirmation and preservation;
-  `tests/test_definition_of_done_lifecycle.py` checks discussion with isolated native tmux/fake Pi;
-  `tests/test_definition_of_done_watch.py` checks unchanged unfinished verification recovery.
-  `tests/test_completed_cleanup.py` and `tests/test_completed_cleanup_recovery.py` check completed
-  disposal/isolation/retry through public watch, real Git, shared namespaces and bare remotes.
-  `tests/test_cleanup_review.py` checks claims/auth; receipts: set/plan records; scheduling: turns.
-  `tests/test_cleanup_performance.py` checks reads, plan-list skip, batches and cancellation;
-  `tests/test_watch_stop.py` checks one-signal stop; `tests/test_watch_log.py` checks the log.
-  `tests/test_foreman_memory_setup.py` checks opt-in, model choices and preference preservation.
-  `tests/test_foreman_issue_intake.py` checks delivered label/consent guidance and preservation.
-  `tests/test_factory_maintenance.py` covers selected maintenance guidance and preservation.
-  `tests/test_resource_update.py` updates a previous-release factory with the real bundle, then
-  starts Foreman; it also covers edited refusal, `--force` backups, dry-run and running refusal.
-  `tests/test_worker_configuration.py`, `tests/test_worker_profiles.py` and
-  `tests/test_worker_setup.py` cover worker setup; `tests/test_cleanup_recovery.py` covers recorded
-  cleanup replay. `tests/test_cleanup_boundaries.py` covers malformed markers and real Git/path
-  safety without repeated watcher startup. `tests/test_auth_notice.py` uses real loopback HTTP.
-  `tests/test_watcher_alerts.py` covers scoped pauses, read-only recovery, alert
-  delivery and uncertainty; `tests/test_watcher_guidance.py` covers preserved starter instructions.
-  `tests/test_managed_watcher_alerts.py` covers same-Foreman repair and busy ownership;
-  `tests/test_watcher_cancellation.py` covers owned native-check exits through watch CLI.
-  `tests/test_worker_watch_permissions.py` covers access pauses and in-place permission recovery.
-  `tests/test_foreman_setup_repair.py` covers approved native setup, pure-read retries, identity
-  retention and latched unknown outcomes; managed coverage also preserves the original Foreman.
-  `tests/test_watcher_followup.py` covers current eligibility, duplicate reconciliation and
-  repository/branch/path checks before new planning writes.
-  `tests/test_architecture.py` proves the import rules reject violations, and checks that the
-  rules see every module and that launch targets and resources resolve.
-- Normalized definitions and root policy: `tests/test_agent_definitions.py`.
-  Native lifecycle regressions: `tests/test_normalized_lifecycle.py`,
-  `tests/test_assisted_lifecycle.py` and `tests/test_assisted_review_fixes.py`;
-  setup/finalization: `tests/test_assisted_setup.py`;
-  review fixes: `tests/test_review_regressions.py`.
-  These use real tmux with fake agents. Optional SDK probes: `tests/test_native_roles.py`,
-  `tests/test_native_workers.py`, `tests/test_native_assisted_reload.py`.
-  See validation records for which native and autonomous-agent behaviors were actually tested.
+- CLI entry: `cli/main.py` (`main` line 1229, `_finish_existing_setup` line 914);
+  `cli/numbered_selection.py`; `cli/deadlines.py`; `cli/herdr_mod.py` (`export_herdr_mod` line 73).
+  Bootstrap: `cli/bootstrap.py` (`select_runtime` line 62, `build_tools` line 109, `build_watcher`
+  line 200, `prepare_foreman_launch` line 251). Public config: `configuration.py`.
+- Workflows: `factory/services/initialise_factory.py` (line 37), `watch_factory.py` (line 63),
+  `scaffold_issue.py` (line 38), `start_foreman.py` (line 14), `definition_of_done.py` (9, 57),
+  `cleanup_completed.py` (line 39), `factory_records.py` (line 17), `chat_relay.py` (line 29),
+  `watch_status.py` (line 10), `cleanup_marker.py` (line 11). Config & storage: `factory/ports.py`,
+  `factory/model/configuration.py` (line 16), `factory/adapters/` (`toml_configuration.py`,
+  `cleanup_receipts.py`, `markdown_agreement.py`, `watch_lease.py`, `watch_log.py`,
+  `watch_status.py`).
+- Ticketing & forge: `ticketing/ports.py`, `ticketing/model.py`, `ticketing/adapters/github.py`;
+  `forge/ports.py`, `forge/model.py`, `forge/adapters/github.py`.
+- Planning & worktrees: `planning/ports.py`, `planning/model.py`, `planning/adapters/forgetful/`
+  (`plan_store.py`, `setup.py`, `connection.py`, `install.py`, `authentication.py`);
+  `workspace/ports.py`, `workspace/adapters/git/` (`repositories.py`, `worktrees.py`).
+- Agents, runtime & channels: `agents/ports.py` (`ForemanTerminal` 9, `PersistentForeman` 22,
+  `AgentTeam` 38); `agents/model.py` (`InitialAgentChoices` 17, `FOREMAN_HARNESSES` 56,
+  `validate_initial_agents` 199). Pi/definitions: `agents/adapters/pi/` (`agent_team.py` 53,
+  `agent_definitions.py` (`read_definition` 87, `foreman_launch` 144,
+  `configured_workspace_harnesses` 213), `coordinator_profiles.py` line 48, `worker_profiles.py`,
+  `role_resources.py`, `runtime_install.py`). `tmux`/AgentShell: `agents/adapters/agentshell/`
+  (`controller.py`, `owner.py`, `owner_client.py`, `terminal.py`, `borrowed_terminal.py`,
+  `tmux_host.py`). `herdr`: `agents/adapters/herdr/` (`client.py` (`HerdrClient` 221),
+  `terminal.py` (line 40), `owner.py` (`HerdrForemanOwner` 143, `HerdrOwnerDaemon` 179),
+  `launcher.py` (`launch_role` 2134), `cli_install.py` (`HarnessCliInstall` 29),
+  `model_catalog.py`, `supervision.py`).
+  Runtime & channels: `runtime/ports.py`, `runtime/model.py` (`RuntimeSettings` line 11),
+  `runtime/adapters/` (`tmux.py`, `herdr.py` (`HerdrHost` 22, `HerdrInstall` 69));
+  `channels/ports.py`, `channels/adapters/` (`terminal.py`, `discord/link.py`, `discord/relay.py`).
+- Public-boundary tests: setup/init/DoD (`tests/test_init.py`, `test_init_launch.py`,
+  `test_project_onboarding.py`, `test_setup_completion.py`, `test_definition_of_done*.py`);
+  watch/planning/cleanup (`tests/test_watch*.py`, `test_planning*.py`, `test_completed_cleanup*.py`,
+  `test_cleanup*.py`, `test_watcher*.py`, `test_managed_watcher_alerts.py`, `test_auth_notice.py`);
+  roles/updates (`tests/test_agent_definitions.py`, `test_owner_profiles.py`, `test_worker*.py`,
+  `test_resource_update.py`, `test_local_skills.py`, `test_foreman_*.py`,
+  `test_factory_maintenance.py`); `tmux` lifecycle (`tests/test_normalized_lifecycle.py`,
+  `test_assisted_*.py`, `test_native_*.py`); `herdr` runtime/harnesses/memory/zero-Pi
+  (`tests/test_runtime_host.py`, `test_herdr_runtime_config.py`, `test_herdr_client.py`,
+  `test_herdr_launcher.py`, `test_herdr_foreman_owner.py`, `test_herdr_lifecycle.py`,
+  `test_herdr_multi_harness_owners.py`, `test_herdr_forgetful_memory.py`,
+  `test_herdr_mod.py`, `test_herdr_zero_pi_lifecycle.py`); contracts & architecture
+  (`tests/test_architecture.py`, `tests/test_*_contract.py`, `tests/test_saved_data.py`,
+  `tests/test_operator_transcripts.py`).
 ## Using the detailed map
 The generated [Mycelium map](assets/mycelium_class_diagram.md) is supporting detail. Do not load
 it in full by default. Mycelium 0.5.0 refreshed the current source map with `--detail full`;
-tests are excluded with `--tests exclude --test-path tests`. Boxes include modules; the map header
-records test-filtering counts. The refresh ran the cached 0.5.0 exporter offline, without installs;
-no supply-chain audit of 0.5.0 is recorded (the earlier audit covered 0.4.5). No runtime dependency
-changed. Same-map repeat exports match byte-for-byte. Bundled archives are not expanded by the map.
+tests are excluded with `--tests exclude --test-path tests` (175 boxes, 7286 test calls removed,
+151 type relationships removed). The refresh ran the cached 0.5.0 exporter offline without
+installs, and repeat export matches byte-for-byte. Bundled archives are not expanded.
 
 - Find declarations in the source index, reading that index in chunks if needed.
 - Search diagram identifiers and read bounded ranges for relevant connections.
@@ -491,10 +366,9 @@ changed. Same-map repeat exports match byte-for-byte. Bundled archives are not e
 - Check filtering notices and warnings. Missing edges do not establish independence.
 - Verify important relationships against source; static call matching is heuristic.
 
-The map reports 22 unresolved external-base warnings (`Protocol`, `Exception`, `ValueError`
-and `Enum`). Some
-same-name call edges are incorrect: command execution's `run` is associated with `ForemanOwner.run`,
-and external session/file `close` calls with `BorrowedForemanTerminal.close`. Use source and import
-checks, not those inferred edges, to judge dependencies. The compact diagram above was checked
-against source and bootstrap wiring. Regenerate the detailed map after code changes and review
-this overview and the relevant ADRs for accuracy. Mermaid was checked as text, not rendered.
+The map reports 27 unresolved external-base warnings (`Protocol`, `Exception`, `ValueError`,
+`Enum`, `View`, `TimedRotatingFileHandler`, `logging.Formatter`, `SourceFileLoader`). Same-name
+call heuristics still link `run` calls (e.g. `HerdrClient._run_sync()`) to `ForemanOwner.run`, and
+external `close()` calls (e.g. `export_herdr_mod()`) to `BorrowedForemanTerminal.close`. Use source
+and import checks, not those inferred edges, to judge dependencies. Regenerate the detailed map
+after code changes and check this overview and ADRs for accuracy. Mermaid was checked as text.

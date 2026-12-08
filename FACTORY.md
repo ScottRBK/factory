@@ -10,12 +10,12 @@ Inspired by [jovaneyck/software-factory-demo](https://github.com/jovaneyck/softw
 |Component|Role|
 |---------|----|
 |Github|Code repository and ci/cd layer|
-|Watcher|Python script: polls configured GitHub repos, scaffolds plans, notifies Foreman via tmux|
+|Watcher|Python script: polls configured GitHub repos, scaffolds plans, notifies Foreman via tmux or herdr|
 |forgetful|Agentic Memory system that includes planning and tasks|
 |Host Environment|This is where the agent will be operating inside, this could be a dev machine, vps or docker container - for mvp just host machine|
 |End to End test environment|Isolated test environment that has changes deployed to and can be used to run end to end verification tests|
-|Foreman Agent|Pi agent that is the primary interaction point for the user or the watcher script|
-|Feature Owner|Pi sub-agent that owns a feature or multi-repository epic|
+|Foreman Agent|Primary agent for the user and watcher script (Pi on tmux; configurable harness on herdr)|
+|Feature Owner|Sub-agent that owns a feature or multi-repository epic (Pi on tmux; configurable harness on herdr)|
 |Research Agent|Sub agent that is launched to gather further context for the Feature Owner agent|
 |Implementation Agent|Sub agent that is launched by the feature owner that is designated with implementing the changes|
 |Review Agent|Sub agent that is launched by the feature owner that is designated with reviewing the changes|
@@ -52,7 +52,7 @@ config:
 
     note over foreman,ra: Agents use discretion within factory and repository requirements
     user ->> script: executes
-    script ->> foreman: starts Pi via AgentShell interactive tmux or uses selected existing pane
+    script ->> foreman: starts Foreman in tmux (AgentShell) or herdr (hc), or uses existing session
     note over foreman: likewise foreman can launch Watcher script and sync with it 
     activate foreman
     script ->> gh: polls for issues
@@ -63,7 +63,7 @@ config:
     opt single-repository issue
         script ->> host: creates initial repository worktree
     end
-    script ->> foreman: sends issue, plan, and worktree info via tmux text submission
+    script ->> foreman: sends issue, plan, and worktree info via tmux or herdr submission
     note over script,foreman: Foreman handles the message, validate idle and busy sessions
 
     foreman ->> fo: send issue, scaffolded Forgetful plan, DoD and repository context
@@ -77,12 +77,12 @@ config:
     end 
     alt requested more feedback
         fo ->> gh: requests further feedback
-        fo -->> foreman: returns clarification request and Pi session ID
+        fo -->> foreman: returns clarification request and session ID
         deactivate fo
         foreman ->> user: informs user that further info has been requested
         user ->> gh: updates issue
         script ->> foreman: informs of changes to the issue or user can update foreman direct
-        foreman ->> fo: resumes returned Pi session with user input
+        foreman ->> fo: sends user input to live terminal or resumes session
         activate fo
     end
     fo ->> forgetful: enrich plan and add repo-specific tasks and cross-repository dependencies
@@ -179,15 +179,15 @@ their own system prompt, tools (inc mcp) and skills.
 
 |Agent|Tools|Skills|Responsibilties|
 |-----|-----|------|---------------|
-|Foreman|`forgetful`,`agent-shell`, `github`|`foreman`|Notified on new issues -> launches feature owners -> monitors feature owners -> communicates with user|
-|Feature Owner|`forgetful`,`agent-shell`, `github`|`feature-owner`|Launched by Foreman -> uses grill me skill -> updates issues and foreman if more info needed -> builds proper plan -> launches implementation_agent_effort -> launches reviewer -> updates forgetful -> speaks to foreman|
+|Foreman|`forgetful`, `agent-shell` or `hc`, `github`|`foreman`|Notified on new issues -> launches feature owners -> monitors feature owners -> communicates with user|
+|Feature Owner|`forgetful`, `agent-shell` or `hc`, `github`|`feature-owner`|Launched by Foreman -> uses grill me skill -> updates issues and foreman if more info needed -> builds proper plan -> launches implementation_agent_effort -> launches reviewer -> updates forgetful -> speaks to foreman|
 |Research Agent|`bash`, `browser-tools/computer-use`||Launched by the feature owner -> gathers context/research -> returns it back to feature owner|
 |Implementation Agent|`bash`, `browser-tools/computer-use`, `github`|`tdd`, `{application-specific-architecture-skills}`|Launched by the feature owner -> implements changes -> commits -> fixes issues|
 |Reviewer Agent|`bash`, `browser-tools/computer-use`, `github`|`{application or organisation specific coding standards}`|Launched by the feature owner -> reviews pr -> reoports back to github|
 
 ### Foreman extensions
 
-- [pi-hide-tools-extension](https://github.com/ScottRBK/pi-hide-tools-extension): use `/hide-tools`
+- [pi-hide-tools-extension](https://github.com/ScottRBK/pi-hide-tools-extension) (when Foreman uses Pi): use `/hide-tools`
   to hide built-in tool rows in the Foreman's terminal. Extension tool rows remain visible;
   tool execution, model results, and session logs are unchanged.
 
@@ -195,7 +195,8 @@ their own system prompt, tools (inc mcp) and skills.
 |Tool|Description|
 |----|-----------|
 |`forgetful`|[forgetful](https://github.com/ScottRBK/forgetful) is an mcp agent memory layer, also supports cli|
-|`agent-shell`|[pi extension](https://github.com/ScottRBK/pi-agentshell-extension) or [python libary](https://github.com/ScottRBK/agent-shell) that abstracts the invocation of cli agents|
+|`agent-shell`|[pi extension](https://github.com/ScottRBK/pi-agentshell-extension) or [python libary](https://github.com/ScottRBK/agent-shell) that abstracts the invocation of cli agents on `tmux`|
+|`hc`|`herdr-core` CLI used on `herdr` to host and message agent terminals directly without `agent-shell`|
 |`browser-tools`|tools used to give an agent access to a web browse, needed for reviewing or building web based apps|
 |`computer-use`|grants an agent access to use a machine, needed for reviewing or building rich clients|
 |`github`|tool to access gh, can just be gh cli installed with appropriate permissions| 
@@ -220,10 +221,12 @@ You can configure a factory using the factory.toml file which allows the configu
 |-------------|-----|------|----------|
 |repository|string|See example below.|Repositories monitored by the factory; supports multiple.|
 |watcher_label|list[string]|"factory"|list of strings indicating which labels the watcher should pick up, must be specified, accepts * as wild card for all|
+|runtime|string|"herdr"|session runtime (`tmux` default, or `herdr`)|
+|foreman_agent_harness|string|"antigravity"|Fixed to Pi on `tmux`; configurable on `herdr` (`pi`, `claude_code`, `codex`, `opencode`, `antigravity`)|
 |foreman_agent_model|string|"openai-codex/gpt-6.1-sol"|set the provider and model information for the foreman agent|
 |foreman_agent_effort|string|"max"|thinking effort level of the foreman agent|
 |feature_owner_agent_model|string|"openai-codex/gpt-6.1-sol"|set the provider and model information for the foreman agent|
-|feature_owner_agent_harness|string|"pi"|Fixed to Pi for feature-owner session tracking|
+|feature_owner_agent_harness|string|"pi"|Fixed to Pi on `tmux`; configurable on `herdr` (`pi`, `claude_code`, `codex`, `opencode`, `antigravity`)|
 |feature_owner_agent_effort|string|"max"|thinking effort level of the foreman agent|
 |implementation_agent_model|string|"openai-codex/gpt-6-luna"|set the provider and model information for the foreman agent|
 |implementation_agent_harness|string|"codex"|agentic harness for the feature owner agent|

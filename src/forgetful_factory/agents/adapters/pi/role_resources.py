@@ -20,12 +20,17 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def bundled_files() -> dict[str, bytes]:
+def bundled_files(*, include_agentshell: bool = True,
+                  include_pi_forgetful: bool = True) -> dict[str, bytes]:
     """Return each bundled file by workspace path, after its archive checksum passes."""
     manifest = json.loads((PACKAGE_RESOURCES / 'role-resources.json').read_text())
     files = {}
     with zipfile.ZipFile(PACKAGE_RESOURCES / 'role-resources.zip') as archive:
         for name, source in manifest.items():
+            if name == 'agentshell' and not include_agentshell:
+                continue
+            if name == 'pi-forgetful' and not include_pi_forgetful:
+                continue
             for relative, digest in source['files'].items():
                 member = f'{name}/{relative}'
                 data = archive.read(member)
@@ -45,9 +50,11 @@ class ResourceUpdate:
     edited: tuple[str, ...]
 
 
-def plan_update(directory: Path) -> ResourceUpdate:
+def plan_update(directory: Path, *, include_agentshell: bool = True,
+                include_pi_forgetful: bool = True) -> ResourceUpdate:
     """Read-only. A file is unedited when its hash matches any version Factory shipped for it."""
-    files = bundled_files()
+    files = bundled_files(include_agentshell=include_agentshell,
+                          include_pi_forgetful=include_pi_forgetful)
     shipped = json.loads((PACKAGE_RESOURCES / 'role-resources-history.json').read_text())
     # The history must also record the current bundle, so the next release recognizes it.
     if any(_digest(data) not in shipped.get(member, ()) for member, data in files.items()):

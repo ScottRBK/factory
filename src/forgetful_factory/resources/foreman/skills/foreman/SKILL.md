@@ -290,41 +290,82 @@ The saved issue body can be a placeholder. Require the owner to read the full cu
 issue before enriching the plan; a placeholder is not enough to plan from.
 
 Read current issue and comments through native gh when needed, including direct user updates. When
-ownership has no competing live or uncertain assignment, inspect `subagent_roster`. Choose the
-configured name and description responsible for feature ownership, then use the native extension:
+ownership has no competing live or uncertain assignment, check which runtime is active:
+
+### On `tmux` (`AgentShell` runtime)
+
+Inspect `subagent_roster`. Choose the configured name and description responsible for feature
+ownership, then use the native extension:
 
 ```text
 subagent(roster_entry="<configured feature owner name>", task_name="Plan issue OWNER/REPO#NUMBER",
          prompt="Issue and revision; plan/task IDs; absolute repository/worktree mappings;
                  current clarification; DoD text and absolute path; shared requirements;
-                 owning parent Pi session and branch context.",
+                 owning parent session and branch context.",
          interactive=false, stay_open=false)
 ```
 
-Use your own native Bash PI_SESSION_ID for parent identity. Carry all configured repository paths
-for epics. The roster sets the owner's model, effort, role cwd, resources and configured child
-roster. The owner reads its own native PI_SESSION_ID and uses versioned claim_task; do not claim on
-behalf of a fabricated owner ID. Distinguish native Pi session IDs from transient AgentShell Job
-IDs. Keep parent/branch context with the durable ownership record, without replacing the owner's
-claim.
+Use `"${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}"` for parent identity. Carry all configured
+repository paths for epics. The roster sets the owner's model, effort, role cwd, resources and
+configured child roster. The owner reads its own `"${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}"` and
+uses versioned claim_task; do not claim on behalf of a fabricated owner ID. Distinguish native
+session IDs from transient AgentShell Job IDs. Keep parent/branch context with the durable ownership
+record, without replacing the owner's claim.
 
 The owner conducts grill-me and may delegate research. It naturally returns clarification questions
 and its native Pi session ID. Tell the user where questions were posted. Pass GitHub revisions or
 direct answers after the current owner run finishes. A successful headless returned result is the
 normal point at which native resume can be considered. Never resume the same session concurrently.
 
+### On `herdr` (`hc` runtime, when `HC_TERMINAL_ID` / `FACTORY_HERDR_LAUNCH` is set)
+
+Discover available roles with `"$FACTORY_HERDR_LAUNCH" --list` or `.factory/agents/`. Start an
+interactive Feature Owner terminal in the background without overriding its role cwd:
+
+```bash
+hc run --bg --name <owner-slug> -- "$FACTORY_HERDR_LAUNCH" feature-owner
+hc wait <owner-slug>
+hc send <owner-slug> \
+  "<issue, plan/task IDs, mappings, DoD>. Report back with hc send $HC_TERMINAL_ID."
+```
+
+Wait for `<hc from="...">` updates with `hc wait --children any` (never `sleep` polling). Keep
+the Feature Owner terminal alive across `grill-me` clarification rounds: send user answers or issue
+updates directly with `hc send <owner-slug> "<answer>"`. Inspect `hc get --json <owner-slug>` and
+record the owner's `FACTORY_AGENT_SESSION_ID`, `HC_TERMINAL_ID`, `created_ms`, and `<owner-slug>`
+in the ownership task context or notes alongside its `claim_task` assignment
+(`"${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}"`).
+
 ## Recovery limits
 
-Use native subagent status/results to establish whether the current job actually stopped. Unknown
-job, timeout, silence, or a retained interactive stay_open result is not proof of exit. When
-liveness is uncertain, report it and leave work unfinished; do not launch a replacement. A task
-assignment or native session ID alone is not liveness evidence.
+Use runtime liveness evidence to establish whether the current owner actually stopped. Unknown job,
+timeout, silence, or a retained interactive result is not proof of exit. When liveness is uncertain,
+report it and leave work unfinished; do not launch a replacement. A task assignment or session ID
+alone is not liveness evidence.
 
-For a successfully returned stopped owner, resume with its returned `resume_session_id` from the
-owning parent Pi session's current branch history. Apply approval/tool controls explicitly on each
-call; they are not restored. Keep headless `interactive=false, stay_open=false`. Native selected
-resume validates the saved roster/resources. Do not omit selection or alter resource files to evade
-that validation. An unrelated new Foreman cannot recover a selected session from its ID alone.
+- **On `tmux` (`AgentShell`):** Use `subagent_status` and job results. For a confirmed stopped
+  owner, resume with its returned `resume_session_id` from the owning parent Pi session's current
+  branch history. Apply approval/tool controls explicitly on each call; they are not restored. Keep
+  headless `interactive=false, stay_open=false`. Native selected resume validates the saved
+  roster/resources. Do not omit selection or alter resource files to evade that validation. An
+  unrelated new Foreman cannot recover a selected session from its ID alone.
+- **On `herdr` (`hc`):** Before recovering or replacing an owner, check
+  `hc get --json <recorded_hc_terminal_id>` (using the recorded unique terminal address such as
+  `t7`, not only `<owner-slug>`) first. Verify BOTH `state == "live"` AND matching `created_ms`
+  against the recorded claim before steering with `hc send <recorded_hc_terminal_id> "<update>"`.
+  A mismatched `created_ms` means the terminal address was recycled (for example after an `hc` core
+  restart): never steer or remove that recycled terminal as the old owner. Only after confirming
+  exit (absent, mismatched `created_ms`, or matching `created_ms` with `state == "finished"`) may
+  you remove any matching finished entry (`hc rm <recorded_hc_terminal_id>`) and cold-resume via:
+
+```bash
+hc rm <recorded_hc_terminal_id> # only if created_ms matches and state == "finished"
+hc run --bg --name <owner-slug> -- "$FACTORY_HERDR_LAUNCH" feature-owner --resume <agent_session_id>
+```
+
+Cold `--resume <agent_session_id>` restores `FACTORY_AGENT_SESSION_ID` and the owner's native
+harness session (`pi`, `claude_code`, `codex`, `opencode`, or `antigravity`). If no saved session
+exists after confirmed exit, relaunch from durable plan context.
 
 After a restart, reload unfinished plans and full tasks, including closed issues awaiting required
 completion checks. Re-read the DoD and the requirements recorded for those plans. The watcher
@@ -409,5 +450,5 @@ Before planning mutations, call `get_current_user` and `get_project` for
 `FACTORY_FORGETFUL_PROJECT_ID` under the shared native CLI scope. The released user response has no
 stable user ID; do not use its mutable name as identity. Project access is user-scoped. Verify the
 plan project_id matches the selected project. Missing access or a mismatch stops work for explicit
-setup/account reconciliation. The project ID is shared context, not a credential. Use your native
-PI_SESSION_ID for task ownership.
+setup/account reconciliation. The project ID is shared context, not a credential. Use
+`"${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}"` for task ownership.

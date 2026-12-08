@@ -31,7 +31,7 @@ def factory_launcher(workspace: Path, python: str) -> Path:
     launcher = directory / 'forgetful-factory'
     pending = directory / f'.forgetful-factory.{os.getpid()}.tmp'
     script = ('#!/bin/sh\n# Written by Forgetful Factory at each Foreman start.\n'
-              f'exec {shlex.quote(python)} -m forgetful_factory "$@"\n')
+              f'exec {shlex.quote(python)} -P -m forgetful_factory "$@"\n')
     try:
         pending.unlink(missing_ok=True)
         descriptor = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,

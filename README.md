@@ -2,7 +2,9 @@
 
 Forgetful Factory watches GitHub issues and coordinates coding agents across one or more
 repositories. It stores plans in [Forgetful](https://github.com/ScottRBK/forgetful) and runs agents
-through [Pi](https://pi.dev/) and [AgentShell](https://github.com/ScottRBK/agent-shell).
+either through [Pi](https://pi.dev/) and [AgentShell](https://github.com/ScottRBK/agent-shell) on
+`tmux` (default), or natively through `herdr-core` (`hc`, `--runtime herdr`) across `pi`,
+`claude_code`, `codex`, `opencode`, and `antigravity`.
 
 ![Forgetful Factory sequence diagram](docs/assets/forgetful-factory-sequence.png)
 
@@ -26,10 +28,13 @@ agent instructions and completed-plan worktree mappings before using a newer bui
 
 - Use Linux/WSL with Python 3.12+, uv 0.13.5+, Git and an authenticated GitHub CLI.
   GitHub CLI must support `gh api --paginate --slurp`.
-- Foreman needs Pi and tmux. Persistent sessions require Linux 5.3+ process handles;
-  Python builds without `os.pidfd_open` also require glibc 2.36+.
-- Set up your normal Pi login. Factory asks to share the whole Pi profile, including settings
-  and session state. This does not isolate personal instructions.
+- On `tmux` (default), Foreman needs Pi and tmux. On `herdr` (`init --runtime herdr`), Factory uses
+  `hc` (`herdr-core`) and the CLIs for your chosen harnesses (`pi`, `claude`, `codex`, `opencode`,
+  `agy`). Persistent sessions require Linux 5.3+ process handles; Python builds without
+  `os.pidfd_open` also require glibc 2.36+.
+- When any configured role selects Pi, set up your normal Pi login; Factory asks to share the Pi
+  profile (including settings and session state, without isolating personal instructions). Zero-Pi
+  `herdr` factories skip Pi installation and `.factory/pi-profile.json`.
 - Provide native Forgetful CLI access to a local database or an existing server with planning
   enabled and the `external_ref` support provided by Forgetful 0.5.5. Local mode needs cached
   embedding models.
@@ -64,14 +69,16 @@ cd /absolute/path/to/workspace
 uvx --refresh --from "$wheel" forgetful-factory init
 ```
 
-First setup selects repositories, issue labels, a Forgetful project and the agent team. It also
-asks you to agree a Definition of Done. Choose manual setup or finish with Foreman's help.
-Use `init --planning-only` to omit implementation and review workers.
+First setup selects repositories, issue labels, a Forgetful project and the agent team (add
+`--runtime herdr` to run natively on `hc` with multi-harness coordinator choices such as
+`--foreman-harness`, `--feature-owner-harness`, and `--research-harness`). It also asks you to
+agree a Definition of Done. Choose manual setup or finish with Foreman's help. Use
+`init --planning-only` to omit implementation and review workers.
 
 ## Two ways to run
 
-A factory has two parts: Foreman, the Pi agent you talk to, and the watcher, which polls GitHub
-and sends new issues to Foreman. You can run them together or separately.
+A factory has two parts: Foreman, the coordinating agent you talk to, and the watcher, which polls
+GitHub and sends new issues to Foreman. You can run them together or separately.
 
 |  | Plain watch | Persistent Foreman |
 |---|---|---|
@@ -103,7 +110,7 @@ Ctrl-C stops the watcher and closes its Foreman.
 Foreman and the watcher start and stop separately. You can stop or restart the watcher and keep
 the same Foreman conversation. Setup must be complete.
 
-1. Start Foreman. This opens Foreman in tmux and puts you in it:
+1. Start Foreman. This opens Foreman in `tmux` (or `hc` on `herdr`) and puts you in it:
 
    ```bash
    uvx --refresh --from "$wheel" forgetful-factory foreman
@@ -176,5 +183,12 @@ commit `uv.lock` with reviewed changes to `pyproject.toml`.
 - [Planning and recovery](docs/adrs/issue-planning.md): saved ownership and worktree handling.
 - [Discord channel](docs/adrs/discord-channel.md): status, replies and messages through Discord
   with plain watch.
-- [Foreman planning UI and optional memory](docs/adrs/foreman-memory.md): server-only extension;
-  automatic memory defaults off and live enablement still needs the capture-URL policy decision.
+- [Herdr runtime](docs/adrs/herdr-runtime.md),
+  [role harnesses](docs/adrs/herdr-role-harnesses.md),
+  [Foreman harnesses](docs/adrs/herdr-foreman-harnesses.md), and
+  [Herdr memory and UI mod](docs/adrs/herdr-forgetful-memory.md): native `hc` orchestration,
+  zero-Pi multi-harness coordinators, folder-based `.factory/agents/<name>/` roles, CLI memory
+  skill, and opt-in `forgetful-factory herdr-mod --export`.
+- [Foreman planning UI and optional memory](docs/adrs/foreman-memory.md): `tmux` server-only
+  extension; automatic memory defaults off and live enablement still needs the capture-URL policy
+  decision.

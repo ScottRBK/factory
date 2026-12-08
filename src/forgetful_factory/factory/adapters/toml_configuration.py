@@ -18,6 +18,56 @@ def quote(value: str) -> str:
     return json.dumps(value, ensure_ascii=False).replace('\x7f', '\\u007f')
 
 
+def _append_runtime_section(lines: list[str], runtime) -> None:
+    lines.extend(['', '[runtime]', 'kind = ' + quote(runtime.kind)])
+    for field in ('session', 'space', 'tab'):
+        value = getattr(runtime, field)
+        if value is not None:
+            lines.append(f'{field} = ' + quote(value))
+    if not runtime.ui_labels:
+        lines.append('ui_labels = false')
+
+
+def _append_optional_sections(lines: list[str], configuration: FactoryConfiguration) -> None:
+    if configuration.forgetful is not None:
+        lines.extend(['', '[forgetful]'])
+        lines.extend(f'{key} = {value if type(value) is int else quote(value)}'
+                     for key, value in asdict(configuration.forgetful).items()
+                     if value is not None)
+    if configuration.discord is not None:
+        discord = configuration.discord
+        lines.extend(['', '[discord]', 'channel_id = ' + quote(discord.channel_id),
+                      'allowed_users = [' + ', '.join(map(quote, discord.allowed_users)) + ']',
+                      'token_variable = ' + quote(discord.token_variable)])
+    if configuration.runtime is not None:
+        _append_runtime_section(lines, configuration.runtime)
+
+
+def _render_toml_lines(configuration: FactoryConfiguration, config_dir: Path) -> list[str]:
+    definition = Path(configuration.foreman_agent_file)
+    try:
+        definition = definition.relative_to(config_dir.absolute())
+    except ValueError:
+        pass
+    lines = [
+        'watcher_label = [' + ', '.join(map(quote, configuration.watcher_label)) + ']',
+        'foreman_agent_file = ' + quote(str(definition)),
+        'execution_enabled = ' + ('true' if configuration.execution_enabled else 'false'),
+    ]
+    if configuration.env_file is not None:
+        lines.append('env_file = ' + quote(configuration.env_file))
+    if configuration.alert_after_failed_polls != ALERT_AFTER_FAILED_POLLS:
+        lines.append(f'alert_after_failed_polls = {configuration.alert_after_failed_polls}')
+    for repository in configuration.repository:
+        lines.extend(['', '[[repository]]',
+                      'local_dir = ' + quote(repository.local_dir),
+                      'remote = ' + quote(repository.remote),
+                      'provider = ' + quote(repository.work_source.provider),
+                      'source = ' + quote(repository.work_source.reference)])
+    _append_optional_sections(lines, configuration)
+    return lines
+
+
 class TomlConfigurationStore:
     def __init__(self, workspace: Path):
         self.path = workspace / '.factory' / 'factory.toml'
@@ -62,36 +112,7 @@ class TomlConfigurationStore:
             os.close(directory)
 
     def save(self, configuration: FactoryConfiguration) -> None:
-        definition = Path(configuration.foreman_agent_file)
-        try:
-            definition = definition.relative_to(self.path.parent.absolute())
-        except ValueError:
-            pass
-        lines = [
-            'watcher_label = [' + ', '.join(map(quote, configuration.watcher_label)) + ']',
-            'foreman_agent_file = ' + quote(str(definition)),
-            'execution_enabled = ' + ('true' if configuration.execution_enabled else 'false'),
-        ]
-        if configuration.env_file is not None:
-            lines.append('env_file = ' + quote(configuration.env_file))
-        if configuration.alert_after_failed_polls != ALERT_AFTER_FAILED_POLLS:
-            lines.append(f'alert_after_failed_polls = {configuration.alert_after_failed_polls}')
-        for repository in configuration.repository:
-            lines.extend(['', '[[repository]]',
-                          'local_dir = ' + quote(repository.local_dir),
-                          'remote = ' + quote(repository.remote),
-                          'provider = ' + quote(repository.work_source.provider),
-                          'source = ' + quote(repository.work_source.reference)])
-        if configuration.forgetful is not None:
-            lines.extend(['', '[forgetful]'])
-            lines.extend(f'{key} = {value if type(value) is int else quote(value)}'
-                         for key, value in asdict(configuration.forgetful).items()
-                         if value is not None)
-        if configuration.discord is not None:
-            discord = configuration.discord
-            lines.extend(['', '[discord]', 'channel_id = ' + quote(discord.channel_id),
-                          'allowed_users = [' + ', '.join(map(quote, discord.allowed_users)) + ']',
-                          'token_variable = ' + quote(discord.token_variable)])
+        lines = _render_toml_lines(configuration, self.path.parent)
         self.path.parent.mkdir(exist_ok=True)
         directory = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         temporary = f'.factory-{uuid4().hex}.tmp'

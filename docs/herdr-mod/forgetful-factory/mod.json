@@ -1,0 +1,26 @@
+{
+  "id": "forgetful-factory",
+  "name": "Forgetful Plans & Fleet",
+  "version": "0.1.0",
+  "main": "main.js",
+  "description": "Active Forgetful plans, task breakdowns, and live Herdr agent fleet.",
+  "title": "Forgetful Plans & Fleet",
+  "place": "none",
+  "size": 380,
+  "overlay": {
+    "kind": "window",
+    "key": "forgetful-factory",
+    "width": 720,
+    "height": 540
+  },
+  "palette": [
+    {
+      "title": "Forgetful Plans & Fleet",
+      "command": "mod.open",
+      "args": {
+        "name": "forgetful-factory"
+      },
+      "words": "forgetful plans tasks fleet factory"
+    }
+  ]
+}

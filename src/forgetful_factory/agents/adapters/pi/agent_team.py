@@ -10,7 +10,12 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from forgetful_factory.agents.adapters.agentshell.launch import MODEL_CATALOG
-from forgetful_factory.agents.adapters.pi.agent_definitions import foreman_launch
+from forgetful_factory.agents.adapters.herdr.cli_install import HarnessCliInstall
+from forgetful_factory.agents.adapters.herdr.model_catalog import list_native_models
+from forgetful_factory.agents.adapters.pi.agent_definitions import (
+    configured_workspace_harnesses,
+    foreman_launch,
+)
 from forgetful_factory.agents.adapters.pi.coordinator_profiles import CoordinatorProfiles
 from forgetful_factory.agents.adapters.pi.native_home import (
     FACTORY_DIRECTORY,
@@ -35,8 +40,10 @@ from forgetful_factory.shared.resources import resource_root
 from forgetful_factory.shared.sensitive_command import run_owned
 
 RESOURCES = resource_root() / 'foreman'
-FOREMAN_SKILL_PATH = 'skills/foreman/SKILL.md'
-MAINTENANCE_SKILL_PATH = 'skills/factory-maintenance/SKILL.md'
+ROLE_INSTRUCTIONS_FILE = 'AGENTS.md'
+SKILL_FILENAME = 'SKILL.md'
+FOREMAN_SKILL_PATH = f'skills/foreman/{SKILL_FILENAME}'
+MAINTENANCE_SKILL_PATH = f'skills/factory-maintenance/{SKILL_FILENAME}'
 ROLE_GUIDANCE_FILE = 'APPEND_SYSTEM.md'
 COMPLETION_FILE = 'setup-complete.json'
 ROLE_RESOURCES_FILE = 'role-resources.json'
@@ -51,12 +58,14 @@ class PiAgentTeam:
     """
 
     def __init__(self, workspace: Path, term_grace: float = 3, *,
-                 role_environment: Callable[[ForgetfulConnection, str], dict[str, str]],
-                 missing_tools: Callable[[ForgetfulConnection], list[str]]):
+                 role_environment: Callable[[ForgetfulConnection, str | None], dict[str, str]],
+                 missing_tools: Callable[[ForgetfulConnection], list[str]],
+                 runtime_kind: str = 'tmux'):
         self.workspace = workspace
         self.term_grace = term_grace
         self.role_environment = role_environment
         self.missing_tools = missing_tools
+        self.runtime_kind = runtime_kind
         self.directory = workspace / '.factory/agents/foreman'
         self.foreman_skill = self.directory / FOREMAN_SKILL_PATH
         self.bundle_directory = workspace / '.factory/resources'
@@ -65,8 +74,8 @@ class PiAgentTeam:
         self._managed_memory_selected: bool | None = None
 
     def prepare_setup_guidance(self) -> None:
-        template = (RESOURCES / 'AGENTS.md').read_text()
-        path = self.directory / 'AGENTS.md'
+        template = (RESOURCES / ROLE_INSTRUCTIONS_FILE).read_text()
+        path = self.directory / ROLE_INSTRUCTIONS_FILE
         write_new(path, template)
         # The first paragraph is the current setup contract; other guidance stays editable.
         setup_guidance = template.split('\n\n')[1]
@@ -78,19 +87,25 @@ class PiAgentTeam:
 
     def validate_setup(self, connection: ForgetfulConnection, *,
                        include_home_system_prompt: bool = False,
-                       include_memory_extension: bool = False) -> None:
-        """Read-only preflight. Connection/authentication readiness belongs to Pi/CLI."""
+                       include_memory_extension: bool = False,
+                       foreman_agent_file: str | None = None) -> None:
+        """Read-only preflight. Connection/authentication readiness belongs to native CLI."""
         self.validate_guidance(include_home_system_prompt=include_home_system_prompt)
-        self.require_pi_home(self.pi_home())
+        pi_home = self.optional_shared_profile(foreman_agent_file=foreman_agent_file)
+        if pi_home is not None:
+            self.require_pi_home(pi_home)
         if self.missing_tools(connection):
             raise FactoryError('Foreman profile/runtime is incomplete; complete first setup.')
-        CoordinatorProfiles(self.workspace).validate_depth(self.pi_home())
+        CoordinatorProfiles(self.workspace, runtime_kind=self.runtime_kind).validate_depth(pi_home)
         self.validate_bundled_resources(include_memory_extension=include_memory_extension)
 
     def validate_bundled_resources(self, *, include_memory_extension: bool = False) -> None:
         manifest = json.loads((RESOURCES.parent / ROLE_RESOURCES_FILE).read_text())
         for name, source in manifest.items():
-            if name == MANAGED_MEMORY_RESOURCE and not include_memory_extension:
+            if name == 'agentshell' and self.runtime_kind == 'herdr':
+                continue
+            if name == MANAGED_MEMORY_RESOURCE and (
+                    self.runtime_kind == 'herdr' or not include_memory_extension):
                 continue
             for relative, digest in source['files'].items():
                 path = self.bundle_directory / name / relative
@@ -103,7 +118,10 @@ class PiAgentTeam:
                                        'before restarting foreman/watch or init --finalize.')
 
     def _install_resources(self) -> None:
-        for member, data in bundled_files().items():
+        include_legacy = self.runtime_kind != 'herdr'
+        for member, data in bundled_files(
+                include_agentshell=include_legacy,
+                include_pi_forgetful=include_legacy).items():
             path = self.bundle_directory / member
             if path.exists() and (path.is_symlink() or path.read_bytes() != data):
                 raise FactoryError(f'Stale or edited role resource: {path}. User edits are '
@@ -131,21 +149,84 @@ class PiAgentTeam:
 
     def prepare(self) -> None:
         self.validate_guidance()
-        self.save_pi_choice()
+        self.save_profile_choice()
         self._protect_runtime()
         self._install_resources()
         for relative in (ROLE_GUIDANCE_FILE, FOREMAN_SKILL_PATH, MAINTENANCE_SKILL_PATH):
             write_new(self.directory / relative, (RESOURCES / relative).read_text())
 
-    def save_pi_choice(self) -> None:
+    def save_profile_choice(self) -> None:
         if self._pi_choice is not None:
             write_json(self.workspace / FACTORY_DIRECTORY / PI_PROFILE_FILE, self._pi_choice)
+
+    def _selected_role_harnesses(self, choices: InitialAgentChoices,
+                                execution_enabled: bool) -> list[str | None]:
+        selected: list[str | None] = [
+            choices.foreman_agent_harness if self.runtime_kind == 'herdr' else 'pi',
+            choices.feature_owner_agent_harness if self.runtime_kind == 'herdr' else 'pi',
+            choices.research_agent_harness,
+        ]
+        if execution_enabled:
+            selected.extend((
+                choices.implementation_agent_harness,
+                choices.review_agent_harness,
+            ))
+        return selected
+
+    def _ensure_herdr_clis(self, choices: InitialAgentChoices, execution_enabled: bool) -> None:
+        if self.runtime_kind != 'herdr':
+            return
+        selected_harnesses = self._selected_role_harnesses(choices, execution_enabled)
+        missing = HarnessCliInstall(self.workspace, selected_harnesses).absent()
+        if missing:
+            raise FactoryError(
+                'Missing executables: ' + ', '.join(missing)
+                + '. Install required agent CLIs manually from a reviewed source and '
+                'rerun init.'
+            )
+
+    def _validate_role_catalog(self, connection: ForgetfulConnection, role_name: str,
+                               harness: str, model: str, label: str) -> None:
+        directory = self.workspace / '.factory/agents' / role_name
+        check_real_path(directory)
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        models = self.list_models(connection, harness=harness, cwd=directory)
+        if model not in models:
+            raise FactoryError(
+                f'{label} model is not selectable in the native catalog; '
+                'choose an exact selector and rerun init.'
+            )
+
+    def _validate_herdr_role_catalogs(self, choices: InitialAgentChoices,
+                                      connection: ForgetfulConnection) -> None:
+        if self.runtime_kind == 'herdr' and choices.feature_owner_agent_model is not None:
+            self._validate_role_catalog(
+                connection, 'feature-owner', choices.feature_owner_agent_harness,
+                choices.feature_owner_agent_model, 'Feature-owner',
+            )
+        if choices.research_agent_model is not None:
+            research_harness = (
+                choices.research_agent_harness or choices.feature_owner_agent_harness
+            )
+            self._validate_role_catalog(
+                connection, 'research', research_harness,
+                choices.research_agent_model, 'Research',
+            )
 
     def prepare_roles(self, choices: InitialAgentChoices, *, execution_enabled: bool,
                       repositories: Sequence[str], connection: ForgetfulConnection) -> None:
         """repositories are the local directories that workers run in."""
-        profiles = CoordinatorProfiles(self.workspace)
-        profiles.validate_depth(self.pi_home())
+        profiles = CoordinatorProfiles(self.workspace, runtime_kind=self.runtime_kind)
+        selected_harnesses = self._selected_role_harnesses(choices, execution_enabled)
+        pi_home = (
+            self.shared_profile()
+            if self.uses_pi_profile(extra_harnesses=selected_harnesses)
+            else None
+        )
+        if pi_home is not None:
+            self.require_pi_home(pi_home)
+        profiles.validate_depth(pi_home)
+        self._ensure_herdr_clis(choices, execution_enabled)
         if execution_enabled:
             self.validate_worker_models(choices, repositories, connection)
         if choices.foreman_memory_model is not None:
@@ -153,15 +234,7 @@ class PiAgentTeam:
             if choices.foreman_memory_model not in models:
                 raise FactoryError('Foreman memory model is not selectable in the native Pi '
                                    'catalog; choose an exact provider/model and rerun init.')
-        if choices.research_agent_model is not None:
-            directory = self.workspace / '.factory/agents/research'
-            check_real_path(directory)
-            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-            models = self.list_models(connection, harness=choices.research_agent_harness,
-                                      cwd=directory)
-            if choices.research_agent_model not in models:
-                raise FactoryError('Research model is not selectable in the native catalog; '
-                                   'choose an exact selector and rerun init.')
+        self._validate_herdr_role_catalogs(choices, connection)
         profiles.prepare(execution_enabled, choices)
 
     def validate_worker_models(self, choices: InitialAgentChoices, repositories: Sequence[str],
@@ -181,10 +254,10 @@ class PiAgentTeam:
                                        'support remain unverified. Diagnostics withheld.'
                                        ) from error
 
-    def choose_pi_home(self, requested: str | None, confirm) -> str:
+    def choose_shared_profile(self, requested: str | None, confirm) -> str:
         path = self.workspace / FACTORY_DIRECTORY / PI_PROFILE_FILE
         if path.exists():
-            directory = self.pi_home()
+            directory = self.shared_profile()
             if requested is not None and str(Path(requested).expanduser().absolute()) != directory:
                 raise FactoryError('Pi directory conflicts with saved consent. Explicitly review '
                                    'the factory pi-profile.json before using init --finalize.'
@@ -219,8 +292,41 @@ class PiAgentTeam:
                                'remove .factory/pi-profile.json before using '
                                'init --finalize to approve the corrected home.')
 
-    def pi_home(self) -> str:
+    def shared_profile(self) -> str:
         return saved_pi_home(self.workspace)
+
+    def uses_pi_profile(
+        self,
+        *,
+        extra_harnesses: Sequence[str | None] = (),
+        foreman_agent_file: str | None = None,
+    ) -> bool:
+        if self.runtime_kind != 'herdr':
+            return True
+        explicit = tuple(harness for harness in extra_harnesses if harness)
+        if 'pi' in explicit:
+            return True
+        configured = configured_workspace_harnesses(
+            self.workspace, foreman_agent_file=foreman_agent_file,
+        )
+        if 'pi' in configured:
+            return True
+        return not configured and not explicit
+
+    def uses_shared_profile(self, *, harnesses: Sequence[str | None] = ()) -> bool:
+        return self.uses_pi_profile(extra_harnesses=harnesses)
+
+    def optional_shared_profile(self, *, foreman_agent_file: str | None = None) -> str | None:
+        if not self.uses_pi_profile(foreman_agent_file=foreman_agent_file):
+            return None
+        return self.shared_profile()
+
+    def _existing_pi_home(self) -> str | None:
+        profile_path = self.workspace / FACTORY_DIRECTORY / PI_PROFILE_FILE
+        if not profile_path.is_file():
+            return None
+        saved_home = self.shared_profile()
+        return saved_home if Path(saved_home).is_dir() else None
 
     def list_models(self, connection: ForgetfulConnection, *, harness: str = 'pi',
                     cwd: Path | None = None) -> list[str]:
@@ -228,12 +334,20 @@ class PiAgentTeam:
         key = (harness, cwd)
         if key in self._model_catalogs:
             return self._model_catalogs[key].copy()
-        self.require_pi_home(self.pi_home())
-        environment = self.role_environment(connection, self.pi_home())
+        if self.runtime_kind == 'herdr' and harness != 'pi':
+            pi_home = self._existing_pi_home()
+        else:
+            pi_home = self.shared_profile()
+            self.require_pi_home(pi_home)
+        environment = self.role_environment(connection, pi_home)
         try:
-            output = run_owned([sys.executable, str(MODEL_CATALOG), harness],
-                               cwd, environment, term_grace=self.term_grace)
-            models = json.loads(output)
+            if self.runtime_kind == 'herdr':
+                models = list_native_models(harness, cwd, environment,
+                                            term_grace=self.term_grace)
+            else:
+                output = run_owned([sys.executable, str(MODEL_CATALOG), harness],
+                                   cwd, environment, term_grace=self.term_grace)
+                models = json.loads(output)
             if not isinstance(models, list) or any(not isinstance(m, str) for m in models):
                 raise ValueError('Invalid catalog')
         except (FactoryError, ValueError) as error:
@@ -246,36 +360,115 @@ class PiAgentTeam:
             self._model_catalogs[key] = models
         return models.copy()
 
-    def selected_launch(self, agent_file: str, connection: ForgetfulConnection) -> dict:
-        launch = foreman_launch(Path(agent_file))
-        self.directory = Path(launch['cwd'])
-        skills = selected_skill_files(launch['resources']['skills'])
-        required = {}
-        for name in ('foreman', 'factory-maintenance'):
+    def _resolve_required_foreman_skills(self, skills: Sequence[Path]) -> dict[str, Path]:
+        required_names = (
+            ('foreman', 'factory-maintenance', 'herdr-delegation')
+            if self.runtime_kind == 'herdr'
+            else ('foreman', 'factory-maintenance')
+        )
+        required: dict[str, Path | None] = {}
+        for name in required_names:
             candidates = [skill for skill in skills
-                          if skill.name == 'SKILL.md' and skill.parent.name == name]
+                          if skill.name == SKILL_FILENAME and skill.parent.name == name]
             if len(candidates) > 1:
                 raise FactoryError(f'Ambiguous required Foreman guidance: {name}. '
                                    'Select one workflow skill; agent files were preserved.')
             required[name] = next(iter(candidates), None)
         if not all(required.values()):
-            raise FactoryError('Required Foreman guidance must be selected: skills/foreman and '
-                               'skills/factory-maintenance. Agent files were preserved.')
-        self.foreman_skill = required['foreman']
-        extension = self.bundle_directory / 'agentshell/extensions/agentshell.ts'
-        if str(extension) not in launch['resources']['extensions']:
-            raise FactoryError('Foreman must select the audited AgentShell extension. '
+            listed = ('skills/foreman, skills/factory-maintenance, and skills/herdr-delegation'
+                      if self.runtime_kind == 'herdr'
+                      else 'skills/foreman and skills/factory-maintenance')
+            raise FactoryError(f'Required Foreman guidance must be selected: {listed}. '
                                'Agent files were preserved.')
+        return {name: path for name, path in required.items() if path is not None}
+
+    def _validate_claude_foreman_md(self) -> None:
+        claude_md = self.directory / 'CLAUDE.md'
+        check_real_path(claude_md)
+        if not claude_md.is_file():
+            raise FactoryError(
+                f'Claude Code Foreman requires {claude_md} referencing {ROLE_INSTRUCTIONS_FILE} '
+                f'and {ROLE_GUIDANCE_FILE}. Agent files were preserved.'
+            )
+        claude_text = self._read_guidance(claude_md)
+        if (f'@{ROLE_INSTRUCTIONS_FILE}' not in claude_text
+                or f'@{ROLE_GUIDANCE_FILE}' not in claude_text):
+            raise FactoryError(
+                f'Claude Code Foreman {claude_md} must reference @{ROLE_INSTRUCTIONS_FILE} and '
+                f'@{ROLE_GUIDANCE_FILE}. Agent files were preserved.'
+            )
+
+    def _validate_claude_foreman_plugin(self, launch: dict,
+                                        required: dict[str, Path]) -> None:
+        self._validate_claude_foreman_md()
+        valid_plugins: list[Path] = []
+        for plugin_entry in launch['resources'].get('plugins', []):
+            plugin_root = Path(plugin_entry)
+            manifest_path = plugin_root / '.claude-plugin/plugin.json'
+            check_real_path(manifest_path)
+            if manifest_path.is_file():
+                valid_plugins.append(plugin_root)
+        if not valid_plugins:
+            raise FactoryError(
+                'Claude Code Foreman requires a local plugin directory '
+                '(.claude-plugin/plugin.json) in agent.resources.plugins. '
+                'Agent files were preserved.'
+            )
+        for name, expected_skill in required.items():
+            expected_bytes = expected_skill.read_bytes()
+            plugin_matches = [
+                root / 'skills' / name / SKILL_FILENAME
+                for root in valid_plugins
+                if (root / 'skills' / name / SKILL_FILENAME).is_file()
+            ]
+            if not plugin_matches:
+                raise FactoryError(
+                    f'Claude Code Foreman plugin is missing required skill {name!r}; '
+                    'keep plugin/skills linked to ../skills. Agent files were preserved.'
+                )
+            if any(candidate.read_bytes() != expected_bytes for candidate in plugin_matches):
+                raise FactoryError(
+                    f'Claude Code Foreman plugin skill {name!r} differs from '
+                    f'{expected_skill}; reconcile or link plugin/skills to ../skills.'
+                )
+
+    def _validate_herdr_foreman_files(self, launch: dict,
+                                      required: dict[str, Path]) -> None:
+        for filename in (ROLE_INSTRUCTIONS_FILE, ROLE_GUIDANCE_FILE):
+            guidance_file = self.directory / filename
+            check_real_path(guidance_file)
+            if not guidance_file.is_file():
+                raise FactoryError(
+                    f'Required Foreman guidance missing: {guidance_file}. '
+                    'Agent files were preserved.'
+                )
+        if launch.get('agent_type') == 'claude_code':
+            self._validate_claude_foreman_plugin(launch, required)
+
+    def selected_launch(self, agent_file: str, connection: ForgetfulConnection) -> dict:
+        launch = foreman_launch(Path(agent_file), runtime_kind=self.runtime_kind)
+        self.directory = Path(launch['cwd'])
+        skills = selected_skill_files(launch['resources']['skills'])
+        required = self._resolve_required_foreman_skills(skills)
+        self.foreman_skill = required['foreman']
+        if self.runtime_kind == 'herdr':
+            self._validate_herdr_foreman_files(launch, required)
+        else:
+            extension = self.bundle_directory / 'agentshell/extensions/agentshell.ts'
+            if str(extension) not in launch['resources']['extensions']:
+                raise FactoryError('Foreman must select the audited AgentShell extension. '
+                                   'Agent files were preserved.')
         memory_extension = self.bundle_directory / 'pi-forgetful/factory.ts'
         self._managed_memory_selected = str(memory_extension.absolute()) in (
             launch['resources']['extensions'])
         self.validate_setup(connection, include_home_system_prompt=
                             launch['resources'].get('include_home_system_prompt', True),
-                            include_memory_extension=self._managed_memory_selected)
+                            include_memory_extension=self._managed_memory_selected,
+                            foreman_agent_file=agent_file)
         return launch
 
     def managed_memory_notice(self) -> str | None:
-        if self._managed_memory_selected is not False:
+        if self.runtime_kind == 'herdr' or self._managed_memory_selected is not False:
             return None
         return ('The managed Foreman extension is not selected; saved automatic-memory '
                 'preferences are inactive. Native Factory CLI planning remains available; '

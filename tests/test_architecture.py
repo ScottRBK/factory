@@ -481,6 +481,18 @@ class CoverageTests(unittest.TestCase):
                  'agents/model.py': ['agentshell'] * 5}
         self.assertEqual({path: hits for path, hits in found.items() if hits}, known)
 
+        # Ports and factory/ modules must also stay provider-neutral regarding Pi.
+        pi_files = [*SOURCE.glob('*/ports.py'), *SOURCE.glob('factory/**/*.py')]
+        pi_pattern = re.compile(r'\bpi\b', re.IGNORECASE)
+        pi_found = {
+            str(path.relative_to(SOURCE)): sorted(
+                hit.casefold() for hit in pi_pattern.findall(path.read_text())
+            )
+            for path in set(pi_files)
+        }
+        known_pi = {'factory/services/watch_factory.py': ['pi']}
+        self.assertEqual({path: hits for path, hits in pi_found.items() if hits}, known_pi)
+
     def test_services_and_ports_name_no_chat_provider(self):
         # The chat rules and ports suit any chat room; settings and adapters name Discord.
         files = [*SOURCE.glob('*/ports.py'), *SOURCE.glob('*/services/*.py')]

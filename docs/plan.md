@@ -92,6 +92,16 @@ DoD or prove that a model followed it. Existing factories are not automatically 
 
 ### Recent delivered changes
 
+- [Herdr runtime and harness-agnostic coordinators](plans/herdr_runtime_adapter.md): `init
+  --runtime herdr` runs Foreman, Feature Owner, Research, Implementation, and Review natively on
+  `herdr-core` (`hc`) without `AgentShell` or `pi-agentshell-extension`
+  ([runtime ADR](adrs/herdr-runtime.md)), unlocks multi-harness Feature Owner/Research
+  ([role harnesses](adrs/herdr-role-harnesses.md)) and zero-Pi multi-harness Foreman (`pi`,
+  `claude_code`, `codex`, `opencode`, `antigravity`;
+  [Foreman harnesses](adrs/herdr-foreman-harnesses.md)),
+  discovers folder-based `.factory/agents/<name>/` roles live without parent `roster` pointers,
+  and adds the CLI-backed `forgetful-memory` skill plus opt-in `herdr-mod --export` UI mod
+  ([Herdr memory](adrs/herdr-forgetful-memory.md)). Default `tmux` setups remain unchanged.
 - [Forgetful tool guidance](plans/forgetful-tool-guidance.md): Foreman and feature-owner
   guidance lists the plan and task tools and the task state rules, and tells the agent to run
   `tools list` before it guesses a tool name.

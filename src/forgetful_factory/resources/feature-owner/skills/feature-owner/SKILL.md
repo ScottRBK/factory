@@ -4,10 +4,12 @@ description: Own feature planning, implementation, independent review, merge and
 ---
 
 Use the supplied issue, plan ID, ownership task ID and repository/worktree mappings. Read your
-native role AGENTS.md and its explicit unchanged grill-me source. Keep the interview with you; use
-`subagent_roster` to inspect configured names and descriptions. Select researchers and workers
-by their responsibilities; starter names are examples, not required names. Use the selected name
-as `roster_entry` for fact gathering. Researchers return context; you interpret it with the user.
+native role AGENTS.md and its explicit unchanged grill-me source. Keep the interview with you. On
+`tmux` (`AgentShell`), use `subagent_roster` to inspect configured names and descriptions; on
+`herdr` (`HC_TERMINAL_ID` / `FACTORY_HERDR_LAUNCH` set), run `"$FACTORY_HERDR_LAUNCH" --list` or
+inspect `$FACTORY_WORKSPACE/.factory/agents/` instead. Select researchers and workers
+by their responsibilities; starter names are examples, not required names. Researchers return
+context; you interpret it with the user.
 Read `execution_enabled` from `$FACTORY_WORKSPACE/.factory/factory.toml`. Execution requires that
 permission and configured workers for implementation and independent review. Otherwise return the
 plan and explain the missing permission or worker responsibility.
@@ -39,7 +41,8 @@ Every native CLI operation uses this scope, preserving the shared native login/r
 Replace the example task ID. For server mode replace `--local` with `--server "$FORGETFUL_SERVER"`.
 Use the same prefix and cwd for every call, including `tools info`. Never globally export
 XDG_CONFIG_HOME, change the shared target, copy tokens, or derive your role identity from inherited
-FACTORY_ROLE_DIR. Native Pi Bash supplies your own `PI_SESSION_ID`.
+FACTORY_ROLE_DIR. Read `"${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}"` for your session identity
+across all harnesses.
 
 ### Plan and task tools
 
@@ -65,14 +68,16 @@ how_to_use_forgetful_tool) for one tool's fields.
 
 ## Ownership and clarification
 
-Read your own `PI_SESSION_ID` through native Bash. Call `get_task(task_id)` first, then
-`claim_task(task_id, agent_id=<your own PI_SESSION_ID>, version=<fresh task version>)`. The claim
-uses optimistic concurrency. Reuse an existing claim only when its assigned_agent is exactly your
-native session ID. Any competing claim or version conflict means stop and report it without clearing
-the assignment. The sole recovery exception is an explicit Foreman handoff that confirms the
-previous owner stopped and reset the task to todo. That transition retains the former assignment;
-verify it matches the stopped owner, freshly read the version, and claim with your own ID. A
-conflicting version/assignment stops recovery. Read the latest task before transitions; use
+Read your own session ID via `"${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}"` through Bash (and
+`$HC_TERMINAL_ID` on `herdr`). Call `get_task(task_id)` first, then
+`claim_task(task_id, agent_id="${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}", version=<fresh>)`.
+The claim uses optimistic concurrency. Reuse an existing claim only when its `assigned_agent` is
+exactly your `"${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}"`. Any competing claim or version
+conflict means stop and report it without clearing the assignment. The sole recovery exception is an
+explicit Foreman handoff that confirms the previous owner stopped and reset the task to todo. That
+transition retains the former assignment; verify it matches the stopped owner, freshly read the
+version, and claim with your own `"${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}"`. A conflicting
+version/assignment stops recovery. Read the latest task before transitions; use
 `transition_task(task_id, state, version)`, `query_tasks(plan_id)` and `get_task(task_id)`. There is
 no release_task or list_tasks API. Task descriptions are not compare-and-swap writes.
 
@@ -81,20 +86,25 @@ Read current GitHub issue body and comments with native `gh issue view NUMBER --
 Read the full provider issue before enriching the scaffolded plan, even when a notification
 includes its body. New plans have a placeholder body, not the requirements. If the issue cannot be
 read, report the blocker rather than plan from the placeholder. Conduct grill-me rounds, research
-unsettled facts, and wait on user decisions. When clarification is needed, post the focused
-questions to the issue and naturally return them to the Foreman with your
-native Pi session ID and task IDs. Return control so a later answer can resume this session. Do not
-run a second owner or resume yourself concurrently. Keep ownership doing while waiting for
-clarification; record the question and issue URL in its description without losing mappings.
+unsettled facts, and wait on user decisions. When clarification is needed, post focused questions
+to the issue:
+
+- **On `tmux` (`AgentShell`):** Return the questions with your session ID and task IDs so a later
+  answer can resume your session (`interactive=false, stay_open=false`).
+- **On `herdr` (`hc`):** Send your questions, `FACTORY_AGENT_SESSION_ID`, `$HC_TERMINAL_ID`, and
+  task IDs back to Foreman with `hc send <parent> "..."`, and keep this terminal alive waiting for
+  the user's answer via `hc send`. Keep ownership doing while waiting for clarification; record the
+  question, session/terminal IDs, and issue URL in its description without losing mappings.
 
 ## Dispatch research
 
-Select the context-gathering responsibility from `subagent_roster`, then follow your selected
-`$PI_AGENTSHELL_ROSTER_FILE` child reference to read that worker's agent.json and instructions.
 The starter research definition deliberately keeps its role cwd so native role instructions load.
-For that definition, omit the call's `cwd` override and supply absolute repository/worktree and
-AGENTS.md paths for read-only inspection. Read the applicable repository instructions before
-gathering facts; do not implement or review changes. For example:
+For that definition, omit any `cwd` override and supply absolute repository/worktree and `AGENTS.md`
+paths for read-only inspection. Read the applicable repository instructions before gathering facts;
+do not implement or review changes.
+
+- **On `tmux` (`AgentShell`):** Select the context-gathering responsibility from `subagent_roster`,
+  then follow `$PI_AGENTSHELL_ROSTER_FILE` to read that worker's `agent.json` and instructions:
 
 ```text
 subagent(roster_entry="<configured context-gathering worker name>",
@@ -103,6 +113,18 @@ subagent(roster_entry="<configured context-gathering worker name>",
                  /absolute/repository/.factory/worktrees/feature. Inspect those absolute paths
                  read-only, answer the supplied research questions, and return sources and limits.",
          interactive=false, stay_open=false)
+```
+
+- **On `herdr` (`hc`):** Discover roles with `"$FACTORY_HERDR_LAUNCH" --list`, launch research
+  interactively without `--cwd` or `--auto-approve`, wait for readiness, send the read-only task
+  with `hc send <slug> "... Report back with hc send $HC_TERMINAL_ID."`, wait with
+  `hc wait --children any`, and clean up with `hc kill <slug> && hc rm <slug>` once accepted:
+
+```bash
+hc run --bg --name <research-slug> -- "$FACTORY_HERDR_LAUNCH" research
+hc wait <research-slug>
+hc send <research-slug> \
+  "Inspect /abs/repo read-only; answer ... Report via hc send $HC_TERMINAL_ID."
 ```
 
 Substitute the actual selected name, absolute paths and questions. Preserve the selected definition;
@@ -162,8 +184,8 @@ Before planning mutations, call `get_current_user` and `get_project` for
 `FACTORY_FORGETFUL_PROJECT_ID` under the shared native CLI scope. The released user response has no
 stable user ID; do not use its mutable name as identity. Project access is user-scoped. Verify the
 plan project_id matches the selected project. Missing access or a mismatch stops work for explicit
-setup/account reconciliation. The project ID is shared context, not a credential. Use your native
-PI_SESSION_ID for task ownership.
+setup/account reconciliation. The project ID is shared context, not a credential. Use
+`"${FACTORY_AGENT_SESSION_ID:-$PI_SESSION_ID}"` for task ownership.
 
 ## Dispatch implementation and review
 
@@ -173,8 +195,12 @@ advertisement, verify the native loader accepted each selected skill. SKILL.md r
 metadata, including a description; a prompt file reference alone does not establish that a skill was
 loaded. Do not invent harness flags or escalate permissions to supply missing capabilities.
 
-Read your own selected agent document at `$PI_AGENTSHELL_ROSTER_FILE`, then follow its `agent_file`
-references to the selected worker's `agent.json`. Its `agent.resources.skills` is authoritative.
+On `tmux` (`AgentShell`), read `$PI_AGENTSHELL_ROSTER_FILE` and follow its `agent_file` references
+to each worker's `agent.json`. On `herdr` (`hc`), inspect `$FACTORY_WORKSPACE/.factory/agents/`
+and each worker's `agent.json` directly (passing `--cwd <absolute assigned worktree>` to `hc run`,
+and `--auto-approve` for implementation only, never research or review, then `hc wait`, `hc send`,
+`hc wait --children`, and `hc kill && hc rm` on completion; check `hc get <slug>` before any
+recovery or cold `--resume <agent_session_id>`). Its `agent.resources.skills` is authoritative.
 Resolve each path relative to that worker's agent.json, without substituting a fixed role directory.
 Expand directory selections to their readable SKILL.md files, including nested skill folders.
 Put explicit absolute SKILL.md

@@ -16,7 +16,7 @@ class ForemanReply:
 @dataclass(frozen=True)
 class InitialAgentChoices:
     foreman_agent_model: str
-    foreman_agent_effort: str
+    foreman_agent_effort: str | None = None
     foreman_memory_enabled: bool = False
     foreman_memory_model: str | None = None
     feature_owner_agent_model: str | None = None
@@ -35,6 +35,7 @@ class InitialAgentChoices:
     research_agent_model: str | None = None
     research_agent_harness: str | None = None
     research_agent_effort: str | None = None
+    foreman_agent_harness: str = 'pi'
 
     @property
     def execution_enabled(self) -> bool:
@@ -50,10 +51,14 @@ WORKER_EFFORTS = {
     'codex': ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'),
     'claude_code': ('low', 'medium', 'high', 'xhigh', 'max'),
     'antigravity': ('low', 'medium', 'high', 'xhigh', 'max'),
+    'opencode': (),
 }
+FOREMAN_HARNESSES = ('pi', 'claude_code', 'codex', 'opencode', 'antigravity')
+WORKER_HARNESSES = ('pi', 'claude_code', 'codex', 'opencode', 'antigravity')
 # AgentShell AgentType values; a test keeps this list in step with the installed version.
 # Launch support alone does not imply skill support.
-DOWNSTREAM_APPS = (*WORKER_EFFORTS, 'opencode', 'copilot_cli', 'cursor', 'grok')
+DOWNSTREAM_APPS = ('pi', 'codex', 'claude_code', 'antigravity', 'opencode',
+                   'copilot_cli', 'cursor', 'grok')
 
 
 def validate_role_app(harness: str, role: str) -> None:
@@ -75,30 +80,53 @@ def validate_role_app(harness: str, role: str) -> None:
                            'agent.json: set agent_type and keep only resources.skills.')
 
 
-def validate_workers(configuration: InitialAgentChoices) -> None:
+def _validate_native_selector(value: str, label: str) -> str:
+    selected = nonblank(value, label)
+    if selected.startswith('-') or any(ord(c) < 32 or ord(c) == 127 for c in selected):
+        raise FactoryError(f'{label} must be a native selector without control characters.')
+    return selected
+
+
+def _validate_role_effort(harness: str, effort: str | None, role: str) -> None:
+    allowed = WORKER_EFFORTS[harness]
+    if not allowed:
+        if effort is not None:
+            raise FactoryError(f'{role} effort is unsupported for {harness}.')
+        return
+    if effort is None or effort not in allowed:
+        raise FactoryError(f'{role} effort for {harness} must be one of: ' + ', '.join(allowed))
+
+
+def _validate_single_worker(configuration: InitialAgentChoices, role: str, *,
+                            allow_effortless: bool) -> None:
+    harness = getattr(configuration, f'{role}_agent_harness')
+    model = getattr(configuration, f'{role}_agent_model')
+    effort = getattr(configuration, f'{role}_agent_effort')
+    if harness is None or model is None or (not allow_effortless and effort is None):
+        raise FactoryError('Incomplete worker setup: configure both workers '
+                           'model/harness/effort, or omit all worker settings for planning '
+                           'only.')
+    nonblank(harness, f'{role}_agent_harness')
+    if not allow_effortless or harness not in WORKER_HARNESSES:
+        validate_role_app(harness, role)
+    _validate_role_effort(harness, effort, role)
+    _validate_native_selector(model, f'{role} model')
+
+
+def validate_workers(configuration: InitialAgentChoices, *,
+                     allow_effortless: bool = False) -> None:
     values = [getattr(configuration, field) for field in WORKER_FIELDS]
     if not any(value is not None for value in values) and not (
             configuration.tdd_skill is not None or configuration.implementation_skills
             or configuration.review_skills):
         return
-    if any(value is None for value in values):
+    if not allow_effortless and any(value is None for value in values):
         raise FactoryError('Incomplete worker setup: configure both workers model/harness/effort, '
                            'or omit all worker settings for planning only.')
-    for field in WORKER_FIELDS:
-        nonblank(getattr(configuration, field), field)
     if configuration.tdd_skill is not None:
         nonblank(configuration.tdd_skill, 'tdd_skill')
     for role in ('implementation', 'review'):
-        harness = getattr(configuration, f'{role}_agent_harness')
-        validate_role_app(harness, role)
-        effort = getattr(configuration, f'{role}_agent_effort')
-        if effort not in WORKER_EFFORTS[harness]:
-            raise FactoryError(f'{role} effort for {harness} must be one of: '
-                               + ', '.join(WORKER_EFFORTS[harness]))
-        model = getattr(configuration, f'{role}_agent_model')
-        if model.startswith('-') or any(ord(c) < 32 or ord(c) == 127 for c in model):
-            raise FactoryError(f'{role} model must be a native selector '
-                               'without control characters.')
+        _validate_single_worker(configuration, role, allow_effortless=allow_effortless)
 
 
 def skill_paths(data: dict, field: str) -> tuple[str, ...]:
@@ -118,7 +146,63 @@ def _validate_foreman_memory(configuration: InitialAgentChoices) -> None:
                                'control characters.')
 
 
-def validate_initial_agents(configuration: InitialAgentChoices) -> None:
+def _validate_non_pi_research(configuration: InitialAgentChoices, owner_harness: str,
+                              effective_owner_effort: str | None) -> None:
+    research = [getattr(configuration, field) for field in RESEARCH_FIELDS]
+    if not any(value is not None for value in research):
+        return
+    research_harness = configuration.research_agent_harness or owner_harness
+    nonblank(research_harness, 'research_agent_harness')
+    if research_harness not in WORKER_HARNESSES:
+        raise FactoryError('research harness must be one of: ' + ', '.join(WORKER_HARNESSES))
+    if configuration.research_agent_model is not None:
+        _validate_native_selector(configuration.research_agent_model, 'research model')
+    elif research_harness != owner_harness:
+        raise FactoryError('research requires an explicit model when research harness '
+                           'differs from feature-owner.')
+    effective_effort = configuration.research_agent_effort
+    if (effective_effort is None and research_harness == owner_harness
+            and WORKER_EFFORTS[research_harness]):
+        effective_effort = effective_owner_effort
+    _validate_role_effort(research_harness, effective_effort, 'research')
+
+
+def _validate_non_pi_owners(configuration: InitialAgentChoices) -> None:
+    validate_workers(configuration, allow_effortless=True)
+    _validate_foreman_memory(configuration)
+    foreman_harness = nonblank(configuration.foreman_agent_harness, 'foreman_agent_harness')
+    if foreman_harness not in FOREMAN_HARNESSES:
+        raise FactoryError(
+            'Foreman harness must be one of: ' + ', '.join(FOREMAN_HARNESSES)
+        )
+    _validate_native_selector(configuration.foreman_agent_model, 'Foreman model')
+    _validate_role_effort(foreman_harness, configuration.foreman_agent_effort, 'Foreman')
+
+    owner_harness = nonblank(configuration.feature_owner_agent_harness,
+                             'feature_owner_agent_harness')
+    if owner_harness not in WORKER_HARNESSES:
+        raise FactoryError('feature-owner harness must be one of: ' + ', '.join(WORKER_HARNESSES))
+    if configuration.feature_owner_agent_model is not None:
+        _validate_native_selector(configuration.feature_owner_agent_model, 'feature-owner model')
+    elif owner_harness != foreman_harness:
+        raise FactoryError(
+            'feature-owner requires an explicit model when its harness differs from Foreman.'
+        )
+    effective_owner_effort = configuration.feature_owner_agent_effort
+    if (effective_owner_effort is None and owner_harness == foreman_harness
+            and WORKER_EFFORTS[owner_harness]):
+        effective_owner_effort = configuration.foreman_agent_effort
+    _validate_role_effort(owner_harness, effective_owner_effort, 'feature-owner')
+    _validate_non_pi_research(configuration, owner_harness, effective_owner_effort)
+
+
+def validate_initial_agents(configuration: InitialAgentChoices, *,
+                            allow_non_pi_owners: bool = False) -> None:
+    if allow_non_pi_owners:
+        _validate_non_pi_owners(configuration)
+        return
+    if configuration.foreman_agent_harness != 'pi':
+        raise FactoryError('The Foreman harness must be pi.')
     validate_workers(configuration)
     _validate_foreman_memory(configuration)
     research = [getattr(configuration, field) for field in RESEARCH_FIELDS]

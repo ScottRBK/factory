@@ -22,10 +22,11 @@ class WorkerConfigurationTests(InitFixture):
         config = load_configuration(repo)
         self.assertEqual(set(vars(config)), {'watcher_label', 'foreman_agent_file', 'repository',
                                             'forgetful', 'execution_enabled', 'env_file',
-                                            'discord', 'alert_after_failed_polls'})
+                                            'discord', 'alert_after_failed_polls', 'runtime'})
         # Init does not set up a chat room; the person adds [discord] later.
         self.assertEqual((config.env_file, config.discord), (None, None))
         self.assertEqual(config.alert_after_failed_polls, 3)
+        self.assertIsNone(config.runtime)
         implementation = self.agent(repo, 'implementation')
         self.assertEqual(implementation['model'], 'gpt-5.4')
         self.assertEqual(implementation['agent_type'], 'codex')

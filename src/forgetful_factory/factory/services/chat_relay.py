@@ -152,7 +152,7 @@ class ChatRelay:
         try:
             self.terminal.send(f'[{self.chat.name}] {message.author}: {message.text}')
         except BaseException:
-            # The send may or may not have reached Pi; watch stops as for any failed send.
+            # The send may or may not have reached Foreman; watch stops as for any failed send.
             self.chat.mark(message.id, Delivery.UNCERTAIN)
             raise
         self.chat.mark(message.id, Delivery.SENT)

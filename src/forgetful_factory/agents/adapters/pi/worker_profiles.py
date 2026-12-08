@@ -17,7 +17,7 @@ class WorkerProfiles:
     def __init__(self, workspace: Path):
         self.directory = workspace / '.factory/agents'
 
-    def prepare(self, choices: InitialAgentChoices) -> None:
+    def prepare(self, choices: InitialAgentChoices, *, runtime_kind: str = 'tmux') -> None:
         for role in WORKERS:
             directory = self.directory / role
             skills = list(getattr(choices, f'{role}_skills'))
@@ -33,10 +33,15 @@ class WorkerProfiles:
                 resources.update(extensions=[], plugins=[], packages=[], mcp_servers=[],
                                  inherit_personal_resources=False, inherit_project_resources=False,
                                  include_instruction_files=True, include_home_system_prompt=False)
+            agent = {
+                'name': role, 'description': f'{role.capitalize()} assigned tasks',
+                'agent_type': harness, 'model': getattr(choices, f'{role}_agent_model'),
+                'effort': getattr(choices, f'{role}_agent_effort'),
+                'resources': resources,
+            }
+            if runtime_kind == 'herdr':
+                agent['can_delegate'] = False
             write_definition(directory / 'agent.json', {
-                'agent': {'name': role, 'description': f'{role.capitalize()} assigned tasks',
-                          'agent_type': harness, 'model': getattr(choices, f'{role}_agent_model'),
-                          'effort': getattr(choices, f'{role}_agent_effort'),
-                          'resources': resources},
+                'agent': agent,
                 'roster': {'enabled': False, 'roles': []},
             })

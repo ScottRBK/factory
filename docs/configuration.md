@@ -8,15 +8,51 @@ How to change a factory's settings after first setup. The commands use `$wheel` 
 
 | File | What it holds |
 |---|---|
-| `.factory/factory.toml` | Factory settings: repositories, labels, Forgetful, Discord, alerts |
-| `.factory/agents/<role>/agent.json` | One agent's settings |
+| `.factory/factory.toml` | Factory settings: repositories, labels, Forgetful, runtime, Discord |
+| `.factory/agents/<role>/agent.json` | One agent's settings (optional for custom `herdr` folders) |
 | `.factory/definition_of_done.md` | The completion agreement |
-| `.factory/agents/foreman/forgetful.json` | Foreman's memory extension settings |
+| `.factory/agents/foreman/forgetful.json` | Foreman's `tmux` memory extension settings |
 
 Repeated `init` preserves saved files; it does not refresh settings or repeat setup.
 Use `init --finalize` to complete or revalidate unfinished first setup. For later edits,
 see the [reload rules](adrs/agent-onboarding.md#maintenance-and-selected-resources).
-You can also ask Foreman for help with `/skill:factory-maintenance`.
+You can also ask Foreman for help with `/skill:factory-maintenance` (or `factory-maintenance`).
+
+## Runtime (`tmux` and `herdr`)
+
+Default setups use `tmux` with Pi and `AgentShell` (omitting `[runtime]` from `factory.toml`).
+Initialize a `herdr-core` (`hc`) factory with `forgetful-factory init --runtime herdr`, supporting
+`pi`, `claude_code`, `codex`, `opencode`, and `antigravity` across Foreman, Feature Owner,
+Research, Implementation, and Review. Zero-Pi `herdr` factories omit `.factory/pi-profile.json`.
+
+Optional `[runtime]` fields in `.factory/factory.toml`:
+
+```toml
+[runtime]
+kind = "herdr"
+# session = "default"   # optional explicit hc session name
+# space = "my-factory"  # optional herdr-app space label (defaults to workspace slug)
+# tab = "foreman"       # optional herdr-app tab label
+# ui_labels = true      # set false to omit herdr.space / herdr.tab labels
+```
+
+On `herdr`, `.factory/agents/<name>/` folders are discovered live via
+`.factory/runtime/herdr/launch-role --list` without parent `roster` lists or `/reload`: create
+`.factory/agents/<name>/AGENTS.md` and `skills/`, add an optional `agent.json` to override
+`agent_type` / `model` / `effort`, and note in Foreman or Feature Owner `AGENTS.md` when to use it.
+See the [Herdr runtime ADR](adrs/herdr-runtime.md),
+[role harnesses ADR](adrs/herdr-role-harnesses.md), and
+[Foreman harnesses ADR](adrs/herdr-foreman-harnesses.md).
+
+To export the optional `herdr-app` Forgetful Plans & Fleet panel mod to an explicit folder (never
+written automatically to `~/.config/herdr-app`):
+
+```bash
+uvx --refresh --from "$wheel" forgetful-factory herdr-mod --export /path/to/herdr-mod-dir
+```
+
+See the [Herdr memory and mod ADR](adrs/herdr-forgetful-memory.md) and
+`docs/herdr-mod/forgetful-factory/RECIPE.md`.
 
 ## Update role resources
 
@@ -54,8 +90,12 @@ The value must be a whole number of 1 or more. 1 alerts at the first failure. Se
 
 ## Foreman memory
 
-Foreman's Forgetful extension reads its settings from `.factory/agents/foreman/forgetful.json`.
-The file takes the extension's own settings and rules, for example:
+On `tmux`, Foreman's Forgetful extension reads its settings from
+`.factory/agents/foreman/forgetful.json`. On `herdr`, Foreman and Feature Owner omit the extension
+and instead use the CLI-backed `forgetful-memory` skill across both local SQLite and remote
+Forgetful servers ([Herdr memory](adrs/herdr-forgetful-memory.md)).
+
+On `tmux`, `forgetful.json` takes the extension's own settings and rules, for example:
 
 ```json
 {"enabled": true, "capture_mode": "auto", "model": "provider/model-id",

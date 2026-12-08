@@ -17,6 +17,44 @@ from forgetful_factory.runtime.ports import SessionHost
 from forgetful_factory.shared.errors import FactoryError
 from forgetful_factory.shared.resource_files import read_generated_json
 
+_HERDR_TARGET_KEYS = frozenset({
+    'session', 'core_id', 'server_pid', 'terminal_id', 'created_ms', 'terminal_pid',
+})
+
+
+def _is_tmux_target(target: dict) -> bool:
+    return (
+        isinstance(target.get('socket_path'), str)
+        and target['socket_path'].startswith('/')
+        and isinstance(target.get('pane_id'), str)
+        and target['pane_id'].startswith('%')
+        and target['pane_id'][1:].isdigit()
+        and all(
+            type(target.get(key)) is int and target[key] > 0
+            for key in ('server_pid', 'server_started', 'pane_pid')
+        )
+    )
+
+
+def _is_herdr_target(target: dict) -> bool:
+    return (
+        set(target) == _HERDR_TARGET_KEYS
+        and all(
+            isinstance(target.get(key), str)
+            and bool(target[key].strip())
+            and '\x00' not in target[key]
+            for key in ('session', 'core_id', 'terminal_id')
+        )
+        and all(
+            type(target.get(key)) is int and target[key] > 0
+            for key in ('server_pid', 'created_ms', 'terminal_pid')
+        )
+    )
+
+
+def _is_valid_target(target: object) -> bool:
+    return isinstance(target, dict) and (_is_tmux_target(target) or _is_herdr_target(target))
+
 
 def _reply(stream) -> dict:
     try:
@@ -37,13 +75,7 @@ def _reply(stream) -> dict:
                 or not isinstance(value.get('target'), (dict, type(None)))):
             raise ValueError('Invalid state fields')
         target = value.get('target')
-        if target is not None and (
-                not isinstance(target, dict) or not isinstance(target.get('socket_path'), str)
-                or not target['socket_path'].startswith('/')
-                or not isinstance(target.get('pane_id'), str)
-                or not target['pane_id'].startswith('%') or not target['pane_id'][1:].isdigit()
-                or any(type(target.get(key)) is not int or target[key] <= 0
-                       for key in ('server_pid', 'server_started', 'pane_pid'))):
+        if target is not None and not _is_valid_target(target):
             raise ValueError('Invalid captured terminal identity')
         if value.get('foreman') == 'ready' and target is None:
             raise ValueError('Ready Foreman requires a captured target')
@@ -177,6 +209,34 @@ def start_owner(
         # After adoption it deliberately ignores init's descriptor/process lifetime.
 
 
+def report_owner_status(workspace: Path, *, recovery_target: str = 'socket/pane') -> dict | None:
+    try:
+        state = read_state(workspace)
+    except FactoryError as error:
+        return {**unknown_status('managed_owner'), 'warning': str(error)}
+    if state is None:
+        return None
+    try:
+        state = {**request(workspace, 'status'), 'source': 'managed_owner',
+                 'observation': 'live', 'process': 'present', 'process_role': 'foreman_owner',
+                 'evidence': 'owner_report', 'health': 'not_checked'}
+        state['phase'] = 'watching' if state['watcher'] == 'running' else state['watcher']
+    except FactoryError as error:
+        state = {**state, **unknown_status('managed_owner', 'saved'),
+                 'target': state.get('target'), 'recorded_foreman': state.get('foreman'),
+                 'recorded_watcher': state.get('watcher'), 'evidence': 'saved_record'}
+        if state['recorded_foreman'] != 'stopped':
+            state['warning'] = str(error)
+            state['recovery'] = (
+                f'Saved state is not a live observation. Inspect the recorded {recovery_target} '
+                'and .factory/runtime/foreman/owner.log. Do not signal saved PIDs. '
+                'Only after independently confirming the original Foreman and owner '
+                'have exited, archive owner.json and control.sock from '
+                '.factory/runtime/foreman, then retry foreman '
+                f'--workspace {shlex.quote(str(workspace))}. If uncertain, preserve them.')
+    return state
+
+
 class AgentShellOwner:
     """The persistent owner process, reached through its private control socket."""
 
@@ -199,29 +259,4 @@ class AgentShellOwner:
                            host=self.host)
 
     def report(self) -> dict | None:
-        workspace = self.workspace
-        try:
-            state = read_state(workspace)
-        except FactoryError as error:
-            return {**unknown_status('managed_owner'), 'warning': str(error)}
-        if state is None:
-            return None
-        try:
-            state = {**request(workspace, 'status'), 'source': 'managed_owner',
-                     'observation': 'live', 'process': 'present', 'process_role': 'foreman_owner',
-                     'evidence': 'owner_report', 'health': 'not_checked'}
-            state['phase'] = 'watching' if state['watcher'] == 'running' else state['watcher']
-        except FactoryError as error:
-            state = {**state, **unknown_status('managed_owner', 'saved'),
-                     'target': state.get('target'), 'recorded_foreman': state.get('foreman'),
-                     'recorded_watcher': state.get('watcher'), 'evidence': 'saved_record'}
-            if state['recorded_foreman'] != 'stopped':
-                state['warning'] = str(error)
-                state['recovery'] = (
-                    'Saved state is not a live observation. Inspect the recorded socket/pane '
-                    'and .factory/runtime/foreman/owner.log. Do not signal saved PIDs. '
-                    'Only after independently confirming the original Foreman and owner '
-                    'have exited, archive owner.json and control.sock from '
-                    '.factory/runtime/foreman, then retry foreman '
-                    f'--workspace {shlex.quote(str(workspace))}. If uncertain, preserve them.')
-        return state
+        return report_owner_status(self.workspace, recovery_target='socket/pane')
