@@ -1,8 +1,10 @@
 # Forgetful Plans & Fleet `herdr-app` Mod
 
-This optional mod displays active Forgetful plans, task breakdowns, unmet acceptance criteria,
-`assigned_agent` claims, and live `hc` agent trees (`Foreman`, `Feature Owner`, `Research`,
-`Implementation`, `Review`) inside `herdr-app`.
+This optional GPUI mod joins active Forgetful plans with live `hc` agent terminals (`Foreman`,
+`Feature Owner`, `Research`, `Implementation`, `Review`, and custom roles) inside `herdr-app`.
+Wide windows (`>= 620px`) render a master-detail plans list and selected plan inspector; narrow
+docked panels render an inline accordion, with a pinned `Workspace` strip for Foreman and unlinked
+workspace terminals.
 
 ## Opt-in installation
 
@@ -35,14 +37,28 @@ rm -rf "$tmp_dir"
 1. Open the command palette (`app.palette`) and run **Forgetful Plans & Fleet** (`mod.open`).
 2. Or add `"mod": "forgetful-factory"` to a block in a personal `herdr-app` layout under
    `~/.config/herdr-app/layouts/`.
-3. Select a Factory workspace at the top when multiple `herdr` factories are running, inspect plan
-   progress and task states, and click any terminal row to jump to its pane or peek view.
+3. Select a Factory workspace when multiple `herdr` factories are running, inspect plan progress,
+   correlated agents, and grouped tasks (`Now`, `Next`, `Done`), and click any agent or live-claimed
+   task row to focus its pane or open Herdr's peek view.
 
-## How it reads Factory state
+## How it reads Factory state and correlates agents
 
-- Discovers live Factory workspaces from `herdr` terminals carrying the `factory.workspace` label
-  and walks `parent` links to include child Feature Owner and worker terminals.
+- Discovers live Factory workspaces from `herdr` terminals carrying the root `factory.workspace`
+  label and walks `parent` links across all known terminals to include child coordinators and
+  workers.
 - Reads `<workspace>/.factory/factory.toml` `[forgetful]` settings (`local` SQLite or `server`
   HTTP URL, `project_id`, and `.factory/runtime/forgetful/bin/forgetful` when present).
-- Queries `forgetful call list_plans` and `forgetful call query_tasks` directly via `herdr.exec`
-  using argument arrays (never a shell) and `XDG_CONFIG_HOME=<workspace>/.factory/cli-config`.
+- Uses loopback HTTP (`GET /api/v1/plans` and `GET /api/v1/tasks`) without credentials when
+  `instance = "server"` targets a local loopback URL on the local machine, falling back
+  automatically to parallel `herdr.exec` (`forgetful call list_plans` / `query_tasks` with argument
+  arrays, never a shell, and `XDG_CONFIG_HOME=<workspace>/.factory/cli-config`) for remote servers,
+  remote machines, or local SQLite databases.
+- Caches the latest board per workspace in `localStorage` for instant stale-while-revalidate display
+  and renders native GPUI spinners and pulsing skeleton cards during cold loads.
+- Correlates non-root live terminals to open plans via:
+  1. Task `assigned_agent` UUIDs resolved through
+     `<workspace>/.factory/runtime/herdr/sessions/<uuid>.json` (`hc_terminal_id` + `hc_created_ms`
+     recycle verification), never rendering raw UUIDs in the UI.
+  2. Worktree `cwd` matching `.factory/worktrees/<slug>` against the plan's `external_ref` slug.
+  3. Ordered upward (worker children to unlinked non-root owner) and downward (linked owner to
+     children) tree propagation, followed by unambiguous task/issue number hints in terminal names.

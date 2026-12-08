@@ -66,11 +66,20 @@ To give operators a live graphical view of plans and running agents without requ
 - Factory bundles an audited `herdr-app` mod (`mod.json` and pure ESM GPUI `main.js`) under
   package resources (`herdr/mod/forgetful-factory`) and documents it under
   `docs/herdr-mod/forgetful-factory/` with `RECIPE.md`.
-- The mod discovers active Factory workspaces from `herdr` terminals carrying the
-  `factory.workspace` label, walks `parent` links to build the live `Foreman -> Feature Owner ->
-  Research/Implementation/Review` fleet tree with OSC 7501 status badges, reads each workspace's
-  `.factory/factory.toml` `[forgetful]` section, and queries `forgetful call list_plans` and
-  `forgetful call query_tasks` via `herdr.exec` using safe argument arrays (never a shell).
+- The mod discovers active Factory workspaces from `herdr` terminals carrying the root
+  `factory.workspace` label, reads each workspace's `.factory/factory.toml` `[forgetful]` section,
+  and renders a plans-first adaptive view (master-detail above `620px`, inline accordion when
+  docked narrow) with a pinned `Workspace` strip for Foreman and unlinked terminals:
+  - **Transport & caching:** Local loopback `server` setups use unauthenticated `GET /api/v1/plans`
+    and `GET /api/v1/tasks` for sub-50 ms refreshes, falling back automatically to parallel
+    `herdr.exec` (`forgetful call list_plans` and `query_tasks` via safe argument arrays, never a
+    shell) for local SQLite, remote HTTPS servers, or remote machines. `localStorage` provides
+    per-workspace stale-while-revalidate caching alongside native GPUI spinners and skeleton cards.
+  - **Plan-to-agent correlation:** Live non-root agents link to open plans through task
+    `assigned_agent` UUIDs resolved via `.factory/runtime/herdr/sessions/<uuid>.json`
+    (`hc_terminal_id` and `hc_created_ms`), `.factory/worktrees/<slug>` `cwd` matches against
+    `external_ref`, ordered upward/downward non-root parent propagation, and unambiguous terminal
+    name hints (never rendering raw UUIDs).
 - **Explicit export only:** Factory never writes into `~/.config/herdr-app` automatically during
   `init`, `watch`, `foreman`, or `update`. Users opt in with `forgetful-factory herdr-mod
   --export <dir>`, which refuses symlinks and refuses overwriting modified files unless `--force`

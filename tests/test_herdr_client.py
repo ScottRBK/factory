@@ -580,6 +580,16 @@ class FakeHcClientTests(unittest.TestCase):
 
     def test_subscribe_events_handles_missed_snapshot_and_eof_error(self):
         # Arrange
+        def sub_count() -> int:
+            return sum(
+                1 for req in self.control.requests() if req.get('method') == 'events.subscribe'
+            )
+
+        async def wait_for_subscribe(before: int) -> None:
+            async with asyncio.timeout(10.0):
+                while sub_count() <= before:
+                    await asyncio.sleep(0.02)
+
         async def exercise():
             async with self._client() as client:
                 target = await client.run_terminal(
@@ -589,11 +599,12 @@ class FakeHcClientTests(unittest.TestCase):
                     no_notify=True,
                 )
                 missed_events: list[dict] = []
+                before_first = sub_count()
                 async with contextlib.aclosing(
                     client.subscribe_events(terminal_id=target.terminal_id)
                 ) as events:
                     async def trigger_missed():
-                        await asyncio.sleep(0.1)
+                        await wait_for_subscribe(before_first)
                         self.control.emit_missed()
                         await client.kill_terminal(target.terminal_id)
 
@@ -608,10 +619,11 @@ class FakeHcClientTests(unittest.TestCase):
 
                 await client.remove_terminal(target.terminal_id)
 
+                before_second = sub_count()
                 with self.assertRaises(HerdrError):
                     async with contextlib.aclosing(client.subscribe_events()) as stream:
                         async def stop_daemon():
-                            await asyncio.sleep(0.1)
+                            await wait_for_subscribe(before_second)
                             self.control.stop_server()
 
                         stopper = asyncio.create_task(stop_daemon())
@@ -623,7 +635,7 @@ class FakeHcClientTests(unittest.TestCase):
                 return missed_events
 
         # Act
-        missed_events = asyncio.run(exercise())
+        missed_events = asyncio.run(asyncio.wait_for(exercise(), timeout=20.0))
 
         # Assert
         self.assertEqual(missed_events[-1]['type'], 'finished')

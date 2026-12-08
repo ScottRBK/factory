@@ -1,6 +1,7 @@
-"""Tests for the bundled herdr-app mod, CLI exporter, recipe, and memory ADR."""
+"""Tests for the bundled herdr-app mod, correlation, transport, CLI exporter, and docs."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,13 +17,14 @@ MOD_ID = 'forgetful-factory'
 BUNDLED_MOD = resource_root() / 'herdr' / 'mod' / MOD_ID
 DOCS_MOD = ROOT / 'docs' / 'herdr-mod' / MOD_ID
 MEMORY_ADR = ROOT / 'docs' / 'adrs' / 'herdr-forgetful-memory.md'
+UUID_PATTERN = re.compile(
+    r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', re.IGNORECASE,
+)
 
 _NODE_HARNESS = r'''
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
-
-const state = globalThis.__HERDR_TEST_STATE__;
 
 const GPUI_KIT_SRC = `
   export class View {}
@@ -32,6 +34,10 @@ const GPUI_KIT_SRC = `
       idValue: null,
       _children: [],
       clickHandler: null,
+      mouseDownHandlers: {},
+      sizeChangeHandler: null,
+      loopCalls: [],
+      spinMs: null,
     };
     const proxy = new Proxy(node, {
       get(target, prop) {
@@ -61,6 +67,21 @@ const GPUI_KIT_SRC = `
         if (prop === "on_click") {
           return (fn) => { target.clickHandler = fn; return proxy; };
         }
+        if (prop === "on_mouse_down") {
+          return (button, fn) => { target.mouseDownHandlers[button] = fn; return proxy; };
+        }
+        if (prop === "on_size_change") {
+          return (fn) => { target.sizeChangeHandler = fn; return proxy; };
+        }
+        if (prop === "loop") {
+          return (property, policy) => {
+            target.loopCalls.push({ property, policy });
+            return proxy;
+          };
+        }
+        if (prop === "spin") {
+          return (ms) => { target.spinMs = ms; return proxy; };
+        }
         if (prop in target) return target[prop];
         return () => proxy;
       },
@@ -86,6 +107,7 @@ const HERDR_SRC = `
   export function spaces() { return st().spaces || []; }
   export function focused() { return st().focused || null; }
   export function props() { return st().props || {}; }
+  export function settings() { return st().settings || { zoom: 1 }; }
   export function checking() { return Boolean(st().checking); }
   export function window() { return st().window ?? { visible: true, platform: "linux" }; }
   export function home() { return st().home || "/home/tester"; }
@@ -141,6 +163,27 @@ function collectText(node, out = []) {
   return out;
 }
 
+function collectIds(node, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (node.idValue) out.push(node.idValue);
+  for (const c of node._children || []) collectIds(c, out);
+  return out;
+}
+
+function assertUniqueIds(node, label) {
+  const ids = collectIds(node);
+  const seen = new Set();
+  const dupes = [];
+  for (const id of ids) {
+    if (seen.has(id)) dupes.push(id);
+    seen.add(id);
+  }
+  if (dupes.length > 0) {
+    throw new Error(`Duplicate GPUI ids in ${label}: ${dupes.join(", ")}`);
+  }
+  return ids;
+}
+
 function findById(node, id) {
   if (!node || typeof node !== "object") return null;
   if (node.idValue === id) return node;
@@ -154,12 +197,45 @@ function findById(node, id) {
 const mainPath = process.argv[2];
 const scenario = JSON.parse(process.env.HERDR_SCENARIO_JSON);
 
+const storageMap = new Map(Object.entries(scenario.initialStorage || {}));
+globalThis.localStorage = {
+  getItem(k) { return storageMap.has(k) ? storageMap.get(k) : null; },
+  setItem(k, v) { storageMap.set(k, String(v)); },
+  removeItem(k) { storageMap.delete(k); },
+};
+
+const fetchCalls = [];
+globalThis.fetch = async (url, options = {}) => {
+  fetchCalls.push({ url: String(url), options });
+  if (!scenario.httpEnabled) {
+    throw new Error("HTTP disabled in scenario");
+  }
+  if (scenario.httpFailOnce && fetchCalls.length === 1) {
+    throw new Error("Simulated loopback failure");
+  }
+  const responses = scenario.httpResponses || {};
+  if (String(url) in responses) {
+    const entry = responses[String(url)];
+    if (entry.status && entry.status >= 400) {
+      return { ok: false, status: entry.status, async json() { return entry.body || {}; } };
+    }
+    return { ok: true, status: 200, async json() { return entry; } };
+  }
+  return { ok: false, status: 404, async json() { return {}; } };
+};
+
 const spawnPromises = [];
+let holdBarrierResolve = null;
+const holdBarrier = scenario.captureLoadingState
+  ? new Promise((resolve) => { holdBarrierResolve = resolve; })
+  : null;
+
 function makeCx() {
   return {
     notifyCount: 0,
+    stoppedCount: 0,
     notify() { this.notifyCount += 1; },
-    stop_propagation() {},
+    stop_propagation() { this.stoppedCount += 1; },
     timer: { every() {} },
     spawn(fn) {
       const p = Promise.resolve(fn(makeCx()));
@@ -170,12 +246,13 @@ function makeCx() {
 }
 
 globalThis.__HERDR_TEST_STATE__ = {
-  terminals: scenario.terminals,
+  terminals: scenario.terminals || [],
   agents: scenario.agents || [],
   panes: scenario.panes || [],
   spaces: scenario.spaces || [],
   focused: scenario.focused || null,
   props: scenario.props || {},
+  settings: scenario.settings || { zoom: 1 },
   checking: Boolean(scenario.checking),
   files: scenario.files || {},
   home: scenario.home || "/home/tester",
@@ -183,7 +260,8 @@ globalThis.__HERDR_TEST_STATE__ = {
   execCalls: [],
   runCalls: [],
   closedOverlays: [],
-  execHandler(command, args, options) {
+  async execHandler(command, args, _options) {
+    if (holdBarrier) await holdBarrier;
     if (command === "test" && args[0] === "-x") {
       return { code: existsSync(args[1]) ? 0 : 1, stdout: "", stderr: "" };
     }
@@ -211,24 +289,105 @@ globalThis.__HERDR_TEST_STATE__ = {
 };
 
 const mod = await import(pathToFileURL(mainPath).href);
+if (scenario.unitTestOnly) {
+  const out = {};
+  if (scenario.testPickTransport) {
+    out.transports = scenario.testPickTransport.map((item) => ({
+      rest: item.config.server ? mod.restBase(item.config.server) : null,
+      picked: mod.pickTransport(item.config, item.machine, item.forceCli),
+    }));
+  }
+  if (scenario.testTickActions) {
+    out.ticks = scenario.testTickActions.map((item) => mod.tickAction(item.now, item.state));
+  }
+  if (scenario.testCorrelate) {
+    const c = scenario.testCorrelate;
+    const workspaces = mod.discoverWorkspaces(c.terminals, c.spaces || [], null);
+    const fleet = workspaces[0]?.fleet || [];
+    const sessMap = new Map(Object.entries(c.sessions || {}));
+    const board = mod.buildBoard({
+      plans: c.plans,
+      tasksByPlan: c.tasksByPlan,
+      fleet,
+      sessions: sessMap,
+      machine: c.machine || null,
+      showAll: Boolean(c.showAll),
+      wide: c.wide !== false,
+    });
+    out.planAgents = Object.fromEntries(
+      board.plans.map((pm) => [
+        String(pm.plan.id),
+        pm.agents.map((a) => ({
+          address: a.address,
+          level: a.level,
+          source: a.source,
+          taskId: a.taskId,
+        })),
+      ]),
+    );
+    out.stripAgents = board.stripAgents.map((a) => a.address);
+    out.openPlanId = board.openPlanId;
+  }
+  console.log(JSON.stringify(out));
+  process.exit(0);
+}
+
 const ViewClass = mod.default;
 const view = new ViewClass();
 const cx = makeCx();
 view.init({}, cx);
+
+let loadingIds = [];
+let loadingText = [];
+if (holdBarrierResolve) {
+  const loadingTree = view.render(cx);
+  loadingIds = assertUniqueIds(loadingTree, "loadingTree");
+  loadingText = collectText(loadingTree);
+  holdBarrierResolve();
+}
+
 await Promise.allSettled(spawnPromises);
 spawnPromises.length = 0;
 
+if (scenario.viewportWidth) {
+  const initialTree = view.render(cx);
+  if (initialTree.sizeChangeHandler) {
+    initialTree.sizeChangeHandler({ width: scenario.viewportWidth, height: 580 }, makeCx());
+  }
+}
+
 const tree1 = view.render(cx);
+const ids1 = assertUniqueIds(tree1, "tree1");
 const text1 = collectText(tree1);
 
+const mouseDownStops = {};
+for (const checkId of ["filter-toggle", "refresh-btn", "body"]) {
+  const el = findById(tree1, checkId);
+  if (el && el.mouseDownHandlers?.left) {
+    const mCx = makeCx();
+    el.mouseDownHandlers.left({}, mCx);
+    mouseDownStops[checkId] = mCx.stoppedCount;
+  }
+}
+
 const results = {
+  loadingIds,
+  loadingText,
+  renderedIds: ids1,
   workspaceText: text1,
   execCalls: globalThis.__HERDR_TEST_STATE__.execCalls,
+  fetchCalls,
   reads: globalThis.__HERDR_TEST_STATE__.reads,
+  mouseDownStops,
   clickedOpen: [],
   switchedWorkspaceText: null,
   switchedExecCalls: [],
   toggledAllText: null,
+  toggledAllExecDelta: 0,
+  lazyClosedPlanText: null,
+  lazyClosedExecDelta: 0,
+  manualRefreshFetchDelta: 0,
+  storedKeys: [...storageMap.keys()],
 };
 
 for (const termId of scenario.clickTerminals || []) {
@@ -240,7 +399,19 @@ for (const termId of scenario.clickTerminals || []) {
 }
 results.clickedOpen = [...globalThis.__HERDR_TEST_STATE__.runCalls];
 
+if (scenario.clickDoneTogglePlanId) {
+  const doneBtn = findById(tree1, `done-toggle-${scenario.clickDoneTogglePlanId}`);
+  if (!doneBtn || !doneBtn.clickHandler) {
+    throw new Error("Missing done-toggle for plan " + scenario.clickDoneTogglePlanId);
+  }
+  doneBtn.clickHandler({ stop_propagation() {} }, makeCx());
+  const expandedTree = view.render(cx);
+  assertUniqueIds(expandedTree, "expandedDoneTree");
+  results.expandedDoneText = collectText(expandedTree);
+}
+
 if (scenario.clickToggleAll) {
+  const beforeExec = globalThis.__HERDR_TEST_STATE__.execCalls.length;
   const toggleBtn = findById(tree1, "filter-toggle");
   if (!toggleBtn || !toggleBtn.clickHandler) {
     throw new Error("Missing filter-toggle button");
@@ -248,7 +419,37 @@ if (scenario.clickToggleAll) {
   toggleBtn.clickHandler({ stop_propagation() {} }, makeCx());
   await Promise.allSettled(spawnPromises);
   spawnPromises.length = 0;
-  results.toggledAllText = collectText(view.render(cx));
+  const allTree = view.render(cx);
+  assertUniqueIds(allTree, "allTree");
+  results.toggledAllText = collectText(allTree);
+  results.toggledAllExecDelta = globalThis.__HERDR_TEST_STATE__.execCalls.length - beforeExec;
+
+  if (scenario.clickClosedPlanId) {
+    const beforeLazy = globalThis.__HERDR_TEST_STATE__.execCalls.length + fetchCalls.length;
+    const row = findById(allTree, `plan-row-${scenario.clickClosedPlanId}`);
+    if (!row || !row.clickHandler) {
+      throw new Error("Missing closed plan row " + scenario.clickClosedPlanId);
+    }
+    row.clickHandler({ stop_propagation() {} }, makeCx());
+    await Promise.allSettled(spawnPromises);
+    spawnPromises.length = 0;
+    const closedTree = view.render(cx);
+    assertUniqueIds(closedTree, "closedTree");
+    results.lazyClosedPlanText = collectText(closedTree);
+    results.lazyClosedExecDelta =
+      globalThis.__HERDR_TEST_STATE__.execCalls.length + fetchCalls.length - beforeLazy;
+  }
+}
+
+if (scenario.clickManualRefresh) {
+  const beforeFetch = fetchCalls.length;
+  const refreshBtn = findById(tree1, "refresh-btn");
+  refreshBtn.clickHandler({ stop_propagation() {} }, makeCx());
+  await Promise.allSettled(spawnPromises);
+  spawnPromises.length = 0;
+  const refreshedTree = view.render(cx);
+  assertUniqueIds(refreshedTree, "refreshedTree");
+  results.manualRefreshFetchDelta = fetchCalls.length - beforeFetch;
 }
 
 if (scenario.clickSwitchId) {
@@ -261,6 +462,7 @@ if (scenario.clickSwitchId) {
   await Promise.allSettled(spawnPromises);
   spawnPromises.length = 0;
   const tree2 = view.render(cx);
+  assertUniqueIds(tree2, "switchedTree");
   results.switchedWorkspaceText = collectText(tree2);
   results.switchedExecCalls = globalThis.__HERDR_TEST_STATE__.execCalls.slice(beforeCount);
 }
@@ -306,6 +508,7 @@ class HerdrModAssetTests(unittest.TestCase):
         self.assertEqual(
             sorted(p.name for p in BUNDLED_MOD.iterdir()), ['main.js', 'mod.json'],
         )
+        _assert_max_columns(self, BUNDLED_MOD / 'main.js', 100)
         has_docs = (ROOT / 'docs').is_dir()
         if has_docs:
             self.assertEqual(
@@ -339,8 +542,10 @@ class HerdrModAssetTests(unittest.TestCase):
         # Assert
         self.assertEqual(manifest['id'], MOD_ID)
         self.assertEqual(manifest['name'], 'Forgetful Plans & Fleet')
-        self.assertEqual(manifest['version'], '0.1.0')
+        self.assertEqual(manifest['version'], '0.2.0')
         self.assertEqual(manifest['main'], 'main.js')
+        self.assertEqual(manifest['overlay']['width'], 820)
+        self.assertEqual(manifest['overlay']['height'], 580)
         self.assertTrue(isinstance(manifest.get('description'), str) and manifest['description'])
         self.assertEqual(manifest.get('place'), 'none')
         self.assertTrue(isinstance(manifest.get('palette'), list) and len(manifest['palette']) >= 1)
@@ -381,7 +586,7 @@ class HerdrModAssetTests(unittest.TestCase):
 
 
 class HerdrModBehaviorTests(unittest.TestCase):
-    def test_local_workspace_queries_plans_tasks_and_renders_fleet_and_click_open(self):
+    def test_local_workspace_queries_plans_tasks_correlates_fleet_and_clicks_open(self):
         # Arrange: local Factory workspace with Foreman -> Feature Owner -> Research/Impl/Review.
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp) / 'alpha-ws'
@@ -402,7 +607,11 @@ class HerdrModBehaviorTests(unittest.TestCase):
                 f'database = "{db}"\n'
                 'project_id = 7\n'
             )
+            fo_uuid = 'ed9fbe39-59b7-48d7-b9e8-b51e2af608a0'
+            stale_uuid = '01a2551a-ae9d-77b2-a723-1dc8e2d3c523'
             scenario = {
+                'captureLoadingState': True,
+                'props': {'overlay': 'ov-1'},
                 'terminals': [
                     {
                         'address': 't1',
@@ -417,6 +626,7 @@ class HerdrModBehaviorTests(unittest.TestCase):
                         'name': 'fo-42',
                         'state': 'live',
                         'status': 'working',
+                        'created_ms': 1000,
                         'parent': 't1',
                         'labels': {'factory.role': 'feature-owner'},
                     },
@@ -434,6 +644,7 @@ class HerdrModBehaviorTests(unittest.TestCase):
                         'state': 'live',
                         'status': 'blocked',
                         'parent': 't2',
+                        'cwd': f'{ws}/repo/.factory/worktrees/org-repo-42',
                         'labels': {'factory.role': 'implementation'},
                     },
                     {
@@ -447,7 +658,14 @@ class HerdrModBehaviorTests(unittest.TestCase):
                 ],
                 'panes': [{'pane': 'p1', 'terminal': 't1'}],
                 'agents': [{'address': 't1', 'pane': 'p1'}, {'address': 't2'}],
-                'files': {f'{ws}/.factory/factory.toml': toml},
+                'files': {
+                    f'{ws}/.factory/factory.toml': toml,
+                    f'{ws}/.factory/runtime/herdr/sessions/{fo_uuid}.json': json.dumps({
+                        'agent_session_id': fo_uuid,
+                        'hc_terminal_id': 't2',
+                        'hc_created_ms': 1000,
+                    }),
+                },
                 'plansResponse': {
                     'plans': [
                         {
@@ -456,6 +674,7 @@ class HerdrModBehaviorTests(unittest.TestCase):
                             'project_id': 7,
                             'status': 'active',
                             'external_ref': 'github:org/repo#42',
+                            'task_count': 4,
                         },
                         {
                             'id': 102,
@@ -463,6 +682,7 @@ class HerdrModBehaviorTests(unittest.TestCase):
                             'project_id': 7,
                             'status': 'completed',
                             'external_ref': 'github:org/repo#41',
+                            'task_count': 2,
                         },
                     ],
                     'total_count': 2,
@@ -471,9 +691,10 @@ class HerdrModBehaviorTests(unittest.TestCase):
                     '101': {
                         'tasks': [
                             {'id': 1, 'title': 'Spec', 'state': 'done',
+                             'assigned_agent': stale_uuid,
                              'criteria_met': 2, 'criteria_total': 2, 'blocked': False},
                             {'id': 2, 'title': 'Own', 'state': 'doing',
-                             'assigned_agent': 'sess-fo-42',
+                             'assigned_agent': fo_uuid,
                              'criteria_met': 0, 'criteria_total': 2, 'blocked': False},
                             {'id': 3, 'title': 'Impl', 'state': 'in_progress',
                              'criteria_met': 1, 'criteria_total': 3, 'blocked': False},
@@ -482,17 +703,36 @@ class HerdrModBehaviorTests(unittest.TestCase):
                         ],
                         'total_count': 4,
                     },
+                    '102': {
+                        'tasks': [
+                            {'id': 9, 'title': 'Closed work', 'state': 'done',
+                             'criteria_met': 1, 'criteria_total': 1, 'blocked': False},
+                        ],
+                        'total_count': 1,
+                    },
                 },
                 'clickTerminals': ['term-t1', 'term-t2', 'term-t4'],
+                'clickDoneTogglePlanId': 101,
                 'clickToggleAll': True,
+                'clickClosedPlanId': 102,
             }
 
             # Act
             out = _run_node_scenario(BUNDLED_MOD / 'main.js', scenario)
 
+        # Assert: loading state renders spinner + skeleton cards before data arrives.
+        self.assertIn('skeleton-spinner', out['loadingIds'])
+        self.assertIn('skeleton-card-0', out['loadingIds'])
+        self.assertTrue(any('Loading' in item for item in out['loadingText']))
+
+        # Assert: mouse-down stops propagation on controls and body (prevents window-drag hijack).
+        self.assertEqual(out['mouseDownStops']['filter-toggle'], 1)
+        self.assertEqual(out['mouseDownStops']['refresh-btn'], 1)
+        self.assertEqual(out['mouseDownStops']['body'], 1)
+
         # Assert: safe argv array construction (never sh -c, uses bundled forgetful binary).
         env_calls = [c for c in out['execCalls'] if c['command'] == 'env']
-        self.assertGreaterEqual(len(env_calls), 2)
+        self.assertEqual(len(env_calls), 3)  # list_plans + open plan 101 + lazy closed plan 102
         list_call = env_calls[0]
         self.assertNotIn('sh', list_call['command'])
         self.assertIn('-u', list_call['args'])
@@ -513,21 +753,30 @@ class HerdrModBehaviorTests(unittest.TestCase):
         rendered = ' | '.join(out['workspaceText'])
         self.assertIn('Issue #42 Herdr adapter', rendered)
         self.assertNotIn('Old completed plan', rendered)
-        self.assertIn('Old completed plan', ' | '.join(out['toggledAllText']))
         self.assertIn('active', rendered)
-        self.assertIn('todo:1', rendered)
-        self.assertIn('doing:2', rendered)
-        self.assertIn('done:1', rendered)
-        self.assertIn('blocked:1', rendered)
-        self.assertIn('sess-fo-42', rendered)
+        self.assertIn('1/4 tasks', rendered)
+        self.assertIn('2 active', rendered)
+        self.assertIn('queued', rendered)
+        self.assertIn('Criteria 3/8', rendered)
         self.assertIn('foreman', rendered)
         self.assertIn('fo-42', rendered)
         self.assertIn('research-42', rendered)
         self.assertIn('impl-42', rendered)
         self.assertIn('review-42', rendered)
-        self.assertIn('working', rendered)
-        self.assertIn('blocked', rendered)
-        self.assertIn('error', rendered)
+        self.assertIn('Needs you', rendered)
+        self.assertIn('Error', rendered)
+
+        # Assert: ZERO raw UUIDs appear anywhere in rendered text (initial or expanded Done).
+        self.assertIsNone(UUID_PATTERN.search(rendered))
+        expanded_done = ' | '.join(out['expandedDoneText'])
+        self.assertIn('Spec', expanded_done)
+        self.assertIsNone(UUID_PATTERN.search(expanded_done))
+
+        # Assert: toggling Open -> All is client-side (0 extra execs); closed plan lazy-loads.
+        self.assertEqual(out['toggledAllExecDelta'], 0)
+        self.assertIn('Old completed plan', ' | '.join(out['toggledAllText']))
+        self.assertEqual(out['lazyClosedExecDelta'], 1)
+        self.assertIn('Closed work', ' | '.join(out['lazyClosedPlanText']))
 
         # Assert: click-to-open routes pane vs agent vs peek cleanly.
         self.assertEqual(
@@ -540,7 +789,352 @@ class HerdrModBehaviorTests(unittest.TestCase):
             out['clickedOpen'][2], {'command': 'terminal.peek', 'args': {'terminal': 't4'}},
         )
 
-    def test_server_mode_and_multi_workspace_switching(self):
+    def test_loopback_http_fast_path_fallback_to_cli_and_manual_retry(self):
+        # Arrange: loopback server workspace uses /api/v1 REST; first test succeeds via HTTP
+        ws = '/work/loopback-ws'
+        toml = (
+            '[forgetful]\n'
+            'method = "cli"\n'
+            'instance = "server"\n'
+            'executable = "forgetful"\n'
+            'server = "http://localhost:8022/mcp/"\n'
+            'project_id = 2\n'
+        )
+        terminals = [{
+            'address': 't15',
+            'name': 'foreman',
+            'state': 'live',
+            'status': 'idle',
+            'labels': {'factory.workspace': ws, 'factory.role': 'foreman'},
+        }]
+        http_responses = {
+            'http://localhost:8022/api/v1/plans?project_id=2': {
+                'plans': [
+                    {'id': 39, 'title': 'Fast HTTP Plan', 'project_id': 2, 'status': 'active',
+                     'external_ref': 'github:org/repo#98', 'task_count': 1},
+                ],
+            },
+            'http://localhost:8022/api/v1/tasks?plan_id=39': {
+                'tasks': [
+                    {'id': 500, 'title': 'HTTP Task', 'state': 'doing', 'blocked': False},
+                ],
+            },
+        }
+
+        # Act 1: pure HTTP success -> 0 CLI exec calls, no Authorization header
+        http_out = _run_node_scenario(
+            BUNDLED_MOD / 'main.js',
+            {
+                'httpEnabled': True,
+                'httpResponses': http_responses,
+                'terminals': terminals,
+                'files': {f'{ws}/.factory/factory.toml': toml},
+            },
+        )
+
+        # Assert 1
+        self.assertEqual(http_out['execCalls'], [])
+        self.assertEqual(len(http_out['fetchCalls']), 2)
+        for call in http_out['fetchCalls']:
+            self.assertNotIn('Authorization', call['options'].get('headers', {}))
+        self.assertIn('Fast HTTP Plan', ' | '.join(http_out['workspaceText']))
+        self.assertIn('HTTP Task', ' | '.join(http_out['workspaceText']))
+
+        # Act 2: HTTP fails on initial load -> falls back to CLI; manual Refresh retries HTTP!
+        fallback_out = _run_node_scenario(
+            BUNDLED_MOD / 'main.js',
+            {
+                'httpEnabled': True,
+                'httpFailOnce': True,
+                'httpResponses': http_responses,
+                'terminals': terminals,
+                'files': {f'{ws}/.factory/factory.toml': toml},
+                'plansResponse': {
+                    'plans': [
+                        {'id': 39, 'title': 'CLI Fallback Plan', 'project_id': 2,
+                         'status': 'active', 'task_count': 0},
+                    ],
+                },
+                'tasksByPlan': {'39': {'tasks': []}},
+                'clickManualRefresh': True,
+            },
+        )
+
+        # Assert 2
+        cli_calls = [c for c in fallback_out['execCalls'] if c['command'] == 'env']
+        self.assertEqual(len(cli_calls), 2)
+        self.assertIn('CLI Fallback Plan', ' | '.join(fallback_out['workspaceText']))
+        self.assertEqual(fallback_out['manualRefreshFetchDelta'], 2)
+
+    def test_live_dark_business_correlation_and_edge_cases(self):
+        # Arrange: exact live dark-business structure + negative edge cases
+        ws = '/home/scott/development/ai/dark-business'
+        u_t16 = 'ed9fbe39-59b7-48d7-b9e8-b51e2af608a0'
+        u_t1m = 'f5b4ef6a-f3a7-4c1f-b5b4-5df6ca49d01a'
+        u_recycled = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+        out = _run_node_scenario(
+            BUNDLED_MOD / 'main.js',
+            {
+                'unitTestOnly': True,
+                'testPickTransport': [
+                    {'config': {'instance': 'server', 'server': 'http://127.0.0.1:8022/mcp'},
+                     'machine': None, 'forceCli': False},
+                    {'config': {'instance': 'server', 'server': 'http://[::1]:8080/mcp/'},
+                     'machine': None, 'forceCli': False},
+                    {'config': {'instance': 'server', 'server': 'http://localhost:8022'},
+                     'machine': 'vps', 'forceCli': False},
+                    {'config': {'instance': 'server', 'server': 'https://remote.example.com/mcp'},
+                     'machine': None, 'forceCli': False},
+                ],
+                'testTickActions': [
+                    {'now': 50000, 'state': {'hidden': True, 'loading': False}},
+                    {'now': 50000, 'state': {'hidden': False, 'loading': True,
+                                             'loadStartedAt': 25000}},
+                    {'now': 50000, 'state': {'hidden': False, 'loading': False,
+                                             'lastFetchAt': 44000, 'transport': 'http'}},
+                    {'now': 50000, 'state': {'hidden': False, 'loading': False,
+                                             'lastFetchAt': 44000, 'transport': 'cli'}},
+                ],
+                'testCorrelate': {
+                    'terminals': [
+                        {
+                            'address': 't15',
+                            'name': 'factory-foreman',
+                            'state': 'live',
+                            'status': {'app': 'antigravity', 'state': 'idle'},
+                            'parent': None,
+                            'labels': {'factory.workspace': ws, 'factory.role': 'foreman'},
+                        },
+                        {
+                            'address': 't16',
+                            'name': 'owner-orch-95',
+                            'state': 'live',
+                            'created_ms': 100,
+                            'status': {'app': 'claude', 'state': 'working'},
+                            'title': 'Dark-Orchestrator PR #100 review fixes',
+                            'parent': 't15',
+                            'cwd': f'{ws}/.factory/agents/foreman',
+                        },
+                        {
+                            'address': 't1m',
+                            'name': 'qa-orch-95-local',
+                            'state': 'live',
+                            'created_ms': 200,
+                            'status': {'app': 'codex', 'state': 'idle'},
+                            'parent': 't16',
+                            'cwd': (f'{ws}/dark-orchestrator/.factory/worktrees/'
+                                    'scottrbk-dark-orchestrator-95'),
+                        },
+                        {
+                            'address': 't18',
+                            'name': 'owner-leads-68',
+                            'state': 'live',
+                            'created_ms': 300,
+                            'status': {'app': 'claude', 'state': 'working'},
+                            'parent': 't15',
+                            'cwd': f'{ws}/.factory/agents/foreman',
+                        },
+                        {
+                            'address': 't1n',
+                            'name': 'impl-458-transport',
+                            'state': 'live',
+                            'created_ms': 400,
+                            'status': {'app': 'pi', 'state': 'working'},
+                            'parent': 't18',
+                            'cwd': f'{ws}/dark-leads/.factory/worktrees/scottrbk-dark-leads-68',
+                        },
+                        {
+                            'address': 't1q',
+                            'name': 'review-leads',
+                            'state': 'live',
+                            'created_ms': 500,
+                            'status': {'app': 'claude', 'state': 'working'},
+                            'parent': 't18',
+                            'cwd': f'{ws}/dark-leads/.factory/worktrees/scottrbk-dark-leads-68',
+                        },
+                        {
+                            'address': 't99',
+                            'name': 'unlinked-helper',
+                            'state': 'live',
+                            'created_ms': 999,
+                            'status': 'idle',
+                            'title': 'PR #100 unrelated',
+                            'parent': 't15',
+                        },
+                    ],
+                    'sessions': {
+                        u_t16: {'terminal': 't16', 'createdMs': 100},
+                        u_t1m: {'terminal': 't1m', 'createdMs': 200},
+                        u_recycled: {'terminal': 't99', 'createdMs': 111},  # mismatched created_ms!
+                    },
+                    'plans': [
+                        {'id': 100, 'title': 'Unrelated Plan 100', 'project_id': 2,
+                         'status': 'active', 'external_ref': 'github:scottrbk/other#100'},
+                        {'id': 37, 'title': 'Sample-site variants', 'project_id': 2,
+                         'status': 'active',
+                         'external_ref': 'github:scottrbk/dark-orchestrator#95'},
+                        {'id': 36, 'title': 'Cut web-search dependency', 'project_id': 2,
+                         'status': 'active', 'external_ref': 'github:scottrbk/dark-leads#68'},
+                    ],
+                    'tasksByPlan': {
+                        '100': [{'id': 100, 'title': 'T100', 'state': 'doing',
+                                 'assigned_agent': u_recycled}],
+                        '37': [
+                            {'id': 434, 'title': 'Feature ownership', 'state': 'doing',
+                             'assigned_agent': u_t16},
+                            {'id': 447, 'title': 'Verify #95', 'state': 'doing',
+                             'assigned_agent': u_t1m},
+                        ],
+                        '36': [
+                            {'id': 458, 'title': 'Fix PublicTransport', 'state': 'doing',
+                             'assigned_agent': None},
+                        ],
+                    },
+                },
+            },
+        )
+
+        # Assert: transport & REST URL normalization
+        self.assertEqual(
+            out['transports'],
+            [
+                {'rest': 'http://127.0.0.1:8022', 'picked': 'http'},
+                {'rest': 'http://[::1]:8080', 'picked': 'http'},
+                {'rest': 'http://localhost:8022', 'picked': 'cli'},
+                {'rest': 'https://remote.example.com', 'picked': 'cli'},
+            ],
+        )
+        # Assert: tick actions (hidden -> skip, >20s -> abandon, http -> refresh, cli -> repaint)
+        self.assertEqual(out['ticks'], ['skip', 'abandon', 'refresh', 'repaint'])
+
+        # Assert: live dark-business correlation
+        self.assertEqual(
+            [a['address'] for a in out['planAgents']['37']], ['t16', 't1m'],
+        )
+        self.assertEqual(
+            [(a['address'], a['level'], a['taskId']) for a in out['planAgents']['36']],
+            [('t18', 'sure', None), ('t1n', 'sure', 458), ('t1q', 'sure', None)],
+        )
+        # Recycled created_ms mismatch and "PR #100" title never link t99 to Plan 100!
+        self.assertEqual(out['planAgents']['100'], [])
+        self.assertEqual(out['stripAgents'], ['t15', 't99'])
+
+    def test_stress_widths_cache_validation_and_ambiguous_correlation(self):
+        # Arrange: malformed cache + 20 plans + 30 tasks + 200-char titles + ambiguous owner/slug
+        ws = '/work/stress-ws'
+        toml = (
+            '[forgetful]\ninstance = "local"\n'
+            f'database = "{ws}/.factory/data/f.db"\nproject_id = 3\n'
+        )
+        long_title = 'X' * 210
+        long_agent = 'agent-' + ('y' * 40)
+        plans = [
+            {
+                'id': idx,
+                'title': f'Plan {idx} {long_title}',
+                'project_id': 3,
+                'status': 'active' if idx <= 5 else 'completed',
+                # Plans 1 and 2 intentionally share the same slug -> must drop ambiguous slug!
+                'external_ref': (
+                    'github:org/repo#999' if idx in (1, 2) else f'github:org/repo#{100 + idx}'
+                ),
+                'task_count': 30,
+            }
+            for idx in range(1, 21)
+        ]
+        tasks_3 = [
+            {
+                'id': 300 + t_idx,
+                'title': f'Task {t_idx} {long_title}',
+                'state': 'doing' if t_idx < 3 else ('done' if t_idx < 10 else 'todo'),
+                'blocked': t_idx >= 12,
+                'criteria_met': 1,
+                'criteria_total': 2,
+            }
+            for t_idx in range(30)
+        ]
+        terminals = [
+            {
+                'address': 'vps/t1',
+                'name': 'foreman',
+                'state': 'live',
+                'status': 'idle',
+                'parent': None,
+                'labels': {'factory.workspace': ws, 'factory.role': 'foreman'},
+            },
+            # Owner with two children in DIFFERENT plans (3 and 4) -> must NOT get Up link!
+            {
+                'address': 'vps/t2',
+                'name': 'split-owner',
+                'state': 'live',
+                'status': 'working',
+                'parent': 'vps/t1',
+            },
+            {
+                'address': 'vps/t3',
+                'name': long_agent,
+                'state': 'live',
+                'status': 'working',
+                'parent': 'vps/t2',
+                'cwd': f'{ws}/repo/.factory/worktrees/org-repo-103',
+            },
+            {
+                'address': 'vps/t4',
+                'name': 'kid-plan-4',
+                'state': 'live',
+                'status': 'idle',
+                'parent': 'vps/t2',
+                'cwd': f'{ws}/repo/.factory/worktrees/org-repo-104',
+            },
+            # Worker in duplicate-slug worktree (org-repo-999) -> must NOT link!
+            {
+                'address': 'vps/t5',
+                'name': 'ambiguous-slug-worker',
+                'state': 'live',
+                'status': 'idle',
+                'parent': 'vps/t1',
+                'cwd': f'{ws}/repo/.factory/worktrees/org-repo-999',
+            },
+        ]
+
+        for width in (300, 620, 820):
+            with self.subTest(width=width):
+                out = _run_node_scenario(
+                    BUNDLED_MOD / 'main.js',
+                    {
+                        'viewportWidth': width,
+                        'initialStorage': {
+                            f'forgetful.board.v2:vps|{ws}': '{bad-json',
+                        },
+                        'terminals': terminals,
+                        'files': {f'{ws}/.factory/factory.toml': toml},
+                        'plansResponse': {'plans': plans, 'total_count': 20},
+                        'tasksByPlan': {'3': {'tasks': tasks_3, 'total_count': 30}},
+                    },
+                )
+                rendered = ' | '.join(out['workspaceText'])
+                self.assertIsNone(UUID_PATTERN.search(rendered))
+                self.assertIn('+ 17 more', rendered)
+
+        # Verify ambiguous owner & duplicate slug land in stripAgents while remote kid links!
+        corr = _run_node_scenario(
+            BUNDLED_MOD / 'main.js',
+            {
+                'unitTestOnly': True,
+                'testCorrelate': {
+                    'machine': 'vps',
+                    'terminals': terminals,
+                    'plans': plans,
+                    'tasksByPlan': {'3': tasks_3},
+                },
+            },
+        )
+        self.assertEqual([a['address'] for a in corr['planAgents']['3']], ['vps/t3'])
+        self.assertEqual([a['address'] for a in corr['planAgents']['4']], ['vps/t4'])
+        self.assertIn('vps/t2', corr['stripAgents'])
+        self.assertIn('vps/t5', corr['stripAgents'])
+
+    def test_server_mode_and_multi_workspace_switching_without_leaking_stale_plans(self):
         # Arrange: two active workspaces; switch from ws1 to server-configured ws2.
         ws1 = '/work/factory-one'
         ws2 = '/work/factory-two'
@@ -561,6 +1155,7 @@ class HerdrModBehaviorTests(unittest.TestCase):
             'project_id = 9\n'
         )
         scenario = {
+            'viewportWidth': 340,  # also exercises narrow accordion layout!
             'terminals': [
                 {
                     'address': 't1',
@@ -583,11 +1178,15 @@ class HerdrModBehaviorTests(unittest.TestCase):
             },
             'plansResponse': {
                 'plans': [
+                    {'id': 10, 'title': 'WS1 Plan', 'project_id': 1, 'status': 'active'},
                     {'id': 200, 'title': 'Server Plan', 'project_id': 9, 'status': 'draft'},
                 ],
-                'total_count': 1,
+                'total_count': 2,
             },
-            'tasksByPlan': {'200': {'tasks': [], 'total_count': 0}},
+            'tasksByPlan': {
+                '10': {'tasks': [], 'total_count': 0},
+                '200': {'tasks': [], 'total_count': 0},
+            },
             'clickSwitchId': 'ws-1',
         }
 
@@ -595,7 +1194,11 @@ class HerdrModBehaviorTests(unittest.TestCase):
         out = _run_node_scenario(BUNDLED_MOD / 'main.js', scenario)
 
         # Assert
+        ws1_text = ' | '.join(out['workspaceText'])
+        self.assertIn('WS1 Plan', ws1_text)
+        self.assertNotIn('Server Plan', ws1_text)
         self.assertTrue(any('factory-two' in text for text in out['workspaceText']))
+
         switched_env = [c for c in out['switchedExecCalls'] if c['command'] == 'env']
         self.assertGreaterEqual(len(switched_env), 1)
         server_call = switched_env[0]
@@ -605,10 +1208,11 @@ class HerdrModBehaviorTests(unittest.TestCase):
         self.assertIn('{"project_id":9}', server_call['args'])
         switched_text = ' | '.join(out['switchedWorkspaceText'])
         self.assertIn('Server Plan', switched_text)
+        self.assertNotIn('WS1 Plan', switched_text)
         self.assertIn('foreman-two', switched_text)
 
     def test_checking_guard_and_invalid_toml_handling(self):
-        # Arrange: checking() == True must skip exec and readTextFile.
+        # Arrange: checking() == True must skip exec, fetch, and readTextFile.
         checking_out = _run_node_scenario(
             BUNDLED_MOD / 'main.js',
             {
@@ -623,6 +1227,7 @@ class HerdrModBehaviorTests(unittest.TestCase):
             },
         )
         self.assertEqual(checking_out['execCalls'], [])
+        self.assertEqual(checking_out['fetchCalls'], [])
         self.assertEqual(checking_out['reads'], [])
 
         # Arrange: unsafe executable starting with '-' in factory.toml is rejected cleanly.
@@ -720,7 +1325,7 @@ class HerdrModBehaviorTests(unittest.TestCase):
                 self.assertEqual(out['execCalls'], [])
                 self.assertIn(expected_msg, ' | '.join(out['workspaceText']))
 
-        # Act: loopback HTTP URL + ~/bin/forgetful + trustedWorkspaces filter
+        # Act: loopback HTTP URL (falling back to CLI when fetch disabled) + ~/bin/forgetful
         ok_out = _run_node_scenario(
             BUNDLED_MOD / 'main.js',
             {
