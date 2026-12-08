@@ -106,4 +106,6 @@ decides whether to fix it.
 - SonarQube (local, project `forgetful-factory`, gate "Sonar way sans code coverage"): the gate
   fails only on the older `cli/resource_update.py:22` (python:S3516), which this work does not
   touch. No open issue is in the changed files; new-code duplication is 0.0%.
-- Not done: a live restart of a factory with this build.
+- Live restart of the second live factory with this build (`69b81a0`), 2026-12-06 at 16:30: 4
+  unfinished plans, 4 notifications, none repeated in the next 3.5 minutes. Before the fix the
+  same factory got 11 notifications for 6 plans.

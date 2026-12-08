@@ -41,6 +41,28 @@ Use the same prefix and cwd for every call, including `tools info`. Never global
 XDG_CONFIG_HOME, change the shared target, copy tokens, or derive your role identity from inherited
 FACTORY_ROLE_DIR. Native Pi Bash supplies your own `PI_SESSION_ID`.
 
+### Plan and task tools
+
+If you are not sure of a Forgetful tool name or its fields, look them up before you call it. Do
+not guess names. With the same prefix, cwd and target flags, run `tools list --category plan
+--json` or `tools list --category task --json` (the CLI form of discover_forgetful_tools). A name
+that is not listed does not exist. Run `tools info TOOL --json` (the CLI form of
+how_to_use_forgetful_tool) for one tool's fields.
+
+- Plans: `list_plans(project_id, status, external_ref)`, `get_plan` and `update_plan`.
+- Tasks: `query_tasks(plan_id)`, `get_task`, `update_task` (no state field),
+  `transition_task(task_id, state, version)`, `add_criterion` and
+  `verify_criterion(criterion_id, met)`.
+- A waiting task cannot go straight to done. Transition it to doing first.
+- doing is refused until every dependency of the task is done.
+- done is refused while an acceptance criterion of the task is unmet. Check each criterion against
+  real evidence and record it with verify_criterion, then transition. If the evidence does not
+  support a criterion, leave it unmet and report it.
+- Each write changes the task version. Read the task again before the next transition.
+- Show the full output of a failed call, including stderr. Do not discard errors with
+  `2>/dev/null`, and check each result before you report success. The error names the cause,
+  such as the valid transitions or the unmet criteria.
+
 ## Ownership and clarification
 
 Read your own `PI_SESSION_ID` through native Bash. Call `get_task(task_id)` first, then

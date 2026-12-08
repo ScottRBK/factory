@@ -92,6 +92,9 @@ DoD or prove that a model followed it. Existing factories are not automatically 
 
 ### Recent delivered changes
 
+- [Forgetful tool guidance](plans/forgetful-tool-guidance.md): Foreman and feature-owner
+  guidance lists the plan and task tools and the task state rules, and tells the agent to run
+  `tools list` before it guesses a tool name.
 - [Restart replay](plans/restart-replay.md): the watcher reads GitHub before it recovers saved
   plans. An open issue is now sent once at restart, with its live body and revision. Before, an
   issue with comments added after intake was sent twice: first the saved snapshot, then the live
