@@ -20,7 +20,25 @@
       "args": {
         "name": "forgetful-factory"
       },
-      "words": "forgetful plans tasks fleet factory"
+      "words": "forgetful plans tasks fleet factory window float overlay"
+    },
+    {
+      "title": "Forgetful Plans & Fleet: Split Right",
+      "command": "pane.split",
+      "args": {
+        "direction": "right",
+        "mod": "forgetful-factory"
+      },
+      "words": "forgetful plans tasks fleet factory dock split right pane"
+    },
+    {
+      "title": "Forgetful Plans & Fleet: Open in Tab",
+      "command": "tab.new",
+      "args": {
+        "name": "Plans",
+        "mod": "forgetful-factory"
+      },
+      "words": "forgetful plans tasks fleet factory tab full"
     }
   ]
 }

@@ -380,6 +380,7 @@ const results = {
   reads: globalThis.__HERDR_TEST_STATE__.reads,
   mouseDownStops,
   clickedOpen: [],
+  closedOverlays: [],
   switchedWorkspaceText: null,
   switchedExecCalls: [],
   toggledAllText: null,
@@ -398,6 +399,7 @@ for (const termId of scenario.clickTerminals || []) {
   btn.clickHandler({ stop_propagation() {} }, makeCx());
 }
 results.clickedOpen = [...globalThis.__HERDR_TEST_STATE__.runCalls];
+results.closedOverlays = [...globalThis.__HERDR_TEST_STATE__.closedOverlays];
 
 if (scenario.clickDoneTogglePlanId) {
   const doneBtn = findById(tree1, `done-toggle-${scenario.clickDoneTogglePlanId}`);
@@ -548,7 +550,15 @@ class HerdrModAssetTests(unittest.TestCase):
         self.assertEqual(manifest['overlay']['height'], 580)
         self.assertTrue(isinstance(manifest.get('description'), str) and manifest['description'])
         self.assertEqual(manifest.get('place'), 'none')
-        self.assertTrue(isinstance(manifest.get('palette'), list) and len(manifest['palette']) >= 1)
+        palette_cmds = [(item['command'], item['args']) for item in manifest['palette']]
+        self.assertEqual(
+            palette_cmds,
+            [
+                ('mod.open', {'name': MOD_ID}),
+                ('pane.split', {'direction': 'right', 'mod': MOD_ID}),
+                ('tab.new', {'name': 'Plans', 'mod': MOD_ID}),
+            ],
+        )
 
     def test_real_herdr_app_check_passes_when_installed(self):
         # Arrange: copy mod to a temp folder so `herdr-app check` never writes
@@ -1133,6 +1143,105 @@ class HerdrModBehaviorTests(unittest.TestCase):
         self.assertEqual([a['address'] for a in corr['planAgents']['4']], ['vps/t4'])
         self.assertIn('vps/t2', corr['stripAgents'])
         self.assertIn('vps/t5', corr['stripAgents'])
+
+    def test_header_dock_right_open_tab_and_float_window_actions(self):
+        # Arrange: workspace fixture shared across overlay -> dock/tab and docked -> float roundtrip
+        ws = '/work/dock-ws'
+        files = {
+            f'{ws}/.factory/factory.toml': (
+                f'[forgetful]\ninstance = "local"\ndatabase = "{ws}/.factory/data/f.db"\n'
+            ),
+        }
+        terminals = [{
+            'address': 't1',
+            'name': 'foreman',
+            'state': 'live',
+            'status': 'idle',
+            'labels': {'factory.workspace': ws, 'factory.role': 'foreman'},
+        }]
+
+        # Act 1: floating overlay clicks dock-right-btn and open-tab-btn
+        overlay_out = _run_node_scenario(
+            BUNDLED_MOD / 'main.js',
+            {
+                'props': {'overlay': 'ov-float'},
+                'terminals': terminals,
+                'spaces': [{'id': 'sp1', 'active': True, 'tabs': [{'id': 'tb1', 'active': True}]}],
+                'panes': [{'pane': 'p-foreman', 'tab': 'tb1', 'terminal': 't1', 'focused': True}],
+                'focused': {'space': 'sp1', 'tab': 'tb1', 'pane': 'p-foreman', 'terminal': 't1'},
+                'files': files,
+                'plansResponse': {'plans': [], 'total_count': 0},
+                'clickTerminals': ['dock-right-btn', 'open-tab-btn'],
+            },
+        )
+        self.assertEqual(
+            overlay_out['clickedOpen'],
+            [
+                {'command': 'pane.split',
+                 'args': {'direction': 'right', 'pane': 'p-foreman', 'mod': MOD_ID}},
+                {'command': 'tab.new', 'args': {'name': 'Plans', 'mod': MOD_ID}},
+            ],
+        )
+        self.assertEqual(overlay_out['closedOverlays'], ['ov-float', 'ov-float'])
+
+        # Act 2: deduplicate when already docked in split pane and when Plans tab already exists
+        dedup_out = _run_node_scenario(
+            BUNDLED_MOD / 'main.js',
+            {
+                'props': {'overlay': 'ov-dup'},
+                'terminals': terminals,
+                'spaces': [{
+                    'id': 'sp1',
+                    'active': True,
+                    'tabs': [
+                        {'id': 'tb1', 'active': True},
+                        {'id': 'tb-plans', 'active': False},
+                    ],
+                }],
+                'panes': [
+                    {'pane': 'p-foreman', 'tab': 'tb1', 'terminal': 't1', 'focused': True},
+                    {'pane': 'p-mod-split', 'tab': 'tb1', 'terminal': None, 'mod': MOD_ID},
+                    {'pane': 'p-mod-tab', 'tab': 'tb-plans', 'terminal': None, 'mod': MOD_ID},
+                ],
+                'focused': {'space': 'sp1', 'tab': 'tb1', 'pane': None, 'terminal': 't1'},
+                'files': files,
+                'plansResponse': {'plans': [], 'total_count': 0},
+                'clickTerminals': ['dock-right-btn', 'open-tab-btn'],
+            },
+        )
+        self.assertEqual(
+            dedup_out['clickedOpen'],
+            [
+                {'command': 'pane.focus', 'args': {'pane': 'p-mod-split'}},
+                {'command': 'tab.select', 'args': {'id': 'tb-plans'}},
+            ],
+        )
+
+        # Act 3: docked split pane clicks float-window-btn -> closes split pane and opens overlay
+        docked_out = _run_node_scenario(
+            BUNDLED_MOD / 'main.js',
+            {
+                'props': {},
+                'terminals': terminals,
+                'spaces': [{'id': 'sp1', 'active': True, 'tabs': [{'id': 'tb1', 'active': True}]}],
+                'panes': [
+                    {'pane': 'p-foreman', 'tab': 'tb1', 'terminal': 't1', 'focused': False},
+                    {'pane': 'p-mod', 'tab': 'tb1', 'terminal': None, 'mod': MOD_ID,
+                     'focused': True},
+                ],
+                'focused': {'space': 'sp1', 'tab': 'tb1', 'pane': 'p-mod', 'terminal': None},
+                'files': files,
+                'plansResponse': {'plans': [], 'total_count': 0},
+                'clickTerminals': ['float-window-btn'],
+            },
+        )
+        self.assertEqual(
+            docked_out['clickedOpen'],
+            [
+                {'command': 'pane.close', 'args': {'pane': 'p-mod'}},
+                {'command': 'mod.open', 'args': {'name': MOD_ID}},
+            ],
+        )
 
     def test_server_mode_and_multi_workspace_switching_without_leaking_stale_plans(self):
         # Arrange: two active workspaces; switch from ws1 to server-configured ws2.

@@ -21,6 +21,7 @@ import {
 } from "herdr";
 
 const FORGETFUL_BIN = "forgetful";
+const MOD_NAME = "forgetful-factory";
 const FEATURE_OWNER_ROLE = "feature-owner";
 const WIDE_MIN_PX = 620;
 const TICK_MS = 5000;
@@ -36,6 +37,9 @@ const CHECK_SVG = "mods/workspace-chrome/check.svg";
 const CIRCLE_CHECK_SVG = "mods/workspace-chrome/circle-check.svg";
 const CHEVRON_RIGHT_SVG = "mods/workspace-chrome/chevron-right.svg";
 const CHEVRON_DOWN_SVG = "mods/workspace-chrome/chevron-down.svg";
+const PANEL_RIGHT_SVG = "mods/workspace-chrome/panel-right.svg";
+const TAB_LAYERS_SVG = "mods/workspace-chrome/layers.svg";
+const FLOAT_WINDOW_SVG = "mods/workspace-chrome/square.svg";
 const CLOSE_SVG = "mods/workspace-chrome/x.svg";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WORKTREE_RE = /\/\.factory\/worktrees\/([^/]+)(?:\/|$)/;
@@ -1187,6 +1191,84 @@ export function openTerminal(address, { paneList = panes(), agentList = agents()
   return run("terminal.peek", { terminal: address });
 }
 
+function resolveActiveTabId(focusInfo, spaceList) {
+  if (focusInfo?.tab) return focusInfo.tab;
+  const activeSpace = (spaceList || []).find((s) => s?.active);
+  return activeSpace?.tabs?.find((tb) => tb?.active)?.id ?? null;
+}
+
+function findSplitTargetPane(focusInfo, activeTabId, paneList) {
+  if (focusInfo?.pane) return focusInfo.pane;
+  if (!activeTabId) return null;
+  const tabPanes = paneList.filter((p) => p.tab === activeTabId && p.mod !== MOD_NAME);
+  return tabPanes.find((p) => p.focused)?.pane ?? tabPanes[0]?.pane ?? null;
+}
+
+export function dockModRight({
+  overlayId = null,
+  focusInfo = focused(),
+  paneList = panes(),
+  spaceList = spaces(),
+} = {}) {
+  const activeTabId = resolveActiveTabId(focusInfo, spaceList);
+  const existing = activeTabId
+    ? paneList.find((p) => p.tab === activeTabId && p.mod === MOD_NAME)
+    : null;
+  if (existing) {
+    run("pane.focus", { pane: existing.pane });
+  } else {
+    const targetPane = findSplitTargetPane(focusInfo, activeTabId, paneList);
+    if (targetPane) {
+      run("pane.split", { direction: "right", pane: targetPane, mod: MOD_NAME });
+    } else {
+      run("tab.new", { name: "Plans", mod: MOD_NAME });
+    }
+  }
+  if (overlayId) closeOverlay(overlayId);
+  return null;
+}
+
+export function openModInTab({
+  overlayId = null,
+  paneList = panes(),
+  spaceList = spaces(),
+} = {}) {
+  const activeSpace = (spaceList || []).find((s) => s?.active);
+  const dedicatedTab = activeSpace?.tabs?.find(
+    (tb) =>
+      paneList.some((p) => p.tab === tb.id && p.mod === MOD_NAME)
+      && !paneList.some((p) => p.tab === tb.id && p.terminal),
+  );
+  if (dedicatedTab) {
+    run("tab.select", { id: dedicatedTab.id });
+  } else {
+    run("tab.new", { name: "Plans", mod: MOD_NAME });
+  }
+  if (overlayId) closeOverlay(overlayId);
+  return null;
+}
+
+export function floatModWindow({
+  focusInfo = focused(),
+  paneList = panes(),
+  spaceList = spaces(),
+} = {}) {
+  const activeSpace = (spaceList || []).find((s) => s?.active);
+  const activeTabId = resolveActiveTabId(focusInfo, spaceList);
+  const tabPanes = activeTabId ? paneList.filter((p) => p.tab === activeTabId) : [];
+  const dockedPane =
+    tabPanes.find((p) => p.mod === MOD_NAME && p.focused)
+    ?? tabPanes.find((p) => p.mod === MOD_NAME)
+    ?? null;
+  const canClosePane =
+    Boolean(dockedPane)
+    && (tabPanes.length > 1 || (activeSpace?.tabs?.length ?? 0) > 1);
+  if (canClosePane) {
+    run("pane.close", { pane: dockedPane.pane });
+  }
+  return run("mod.open", { name: MOD_NAME });
+}
+
 function readStorageJson(key, fallback) {
   try {
     if (typeof localStorage === "undefined" || !localStorage) return fallback;
@@ -1841,6 +1923,25 @@ export default class ForgetfulFactoryMod extends View {
       : bar;
   }
 
+  renderHeaderIconButton(t, id, iconPath, label, onClick) {
+    return stopMouseDown(
+      div()
+        .id(id)
+        .size(26)
+        .rounded(6)
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(t.muted)
+        .accessibility_label(label)
+        .tooltip(label)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click(onClick)
+        .child(svg(iconPath).size(13).text_color(t.muted)),
+    );
+  }
+
   renderHeader(t, active, boardModel, overlayId, wide) {
     const showSpinner = this.loading && !this.silent;
     const title = active ? active.label : "Forgetful Plans & Fleet";
@@ -1935,20 +2036,43 @@ export default class ForgetfulFactoryMod extends View {
             ),
           )
           .when(Boolean(overlayId), (el) =>
+            el
+              .child(
+                this.renderHeaderIconButton(
+                  t,
+                  "dock-right-btn",
+                  PANEL_RIGHT_SVG,
+                  "Dock as right split pane",
+                  () => dockModRight({ overlayId }),
+                ),
+              )
+              .child(
+                this.renderHeaderIconButton(
+                  t,
+                  "open-tab-btn",
+                  TAB_LAYERS_SVG,
+                  "Open in full tab",
+                  () => openModInTab({ overlayId }),
+                ),
+              )
+              .child(
+                this.renderHeaderIconButton(
+                  t,
+                  "close-overlay-btn",
+                  CLOSE_SVG,
+                  "Close window",
+                  () => closeOverlay(overlayId),
+                ),
+              ),
+          )
+          .when(!overlayId, (el) =>
             el.child(
-              stopMouseDown(
-                div()
-                  .id("close-overlay-btn")
-                  .size(26)
-                  .rounded(6)
-                  .cursor_pointer()
-                  .flex()
-                  .items_center()
-                  .justify_center()
-                  .text_color(t.muted)
-                  .hover((s) => s.bg(t.hover).text_color(t.foreground))
-                  .on_click(() => closeOverlay(overlayId))
-                  .child(svg(CLOSE_SVG).size(13).text_color(t.muted)),
+              this.renderHeaderIconButton(
+                t,
+                "float-window-btn",
+                FLOAT_WINDOW_SVG,
+                "Pop out to floating window",
+                () => floatModWindow(),
               ),
             ),
           ),

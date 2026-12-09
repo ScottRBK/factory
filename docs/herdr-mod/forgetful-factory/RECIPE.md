@@ -32,10 +32,15 @@ HERDR_APP_HOME="$tmp_dir/home" herdr-app check "$tmp_dir/mod"
 rm -rf "$tmp_dir"
 ```
 
-## Opening the panel in `herdr-app`
+## Opening and docking the panel in `herdr-app`
 
-1. Open the command palette (`app.palette`) and run **Forgetful Plans & Fleet** (`mod.open`).
-2. Or add `"mod": "forgetful-factory"` to a block in a personal `herdr-app` layout under
+1. Open the command palette (`app.palette`) and choose:
+   - **Forgetful Plans & Fleet** (`mod.open`) for a floating window,
+   - **Forgetful Plans & Fleet: Split Right** (`pane.split`) to dock beside the active terminal, or
+   - **Forgetful Plans & Fleet: Open in Tab** (`tab.new`) for a full-width `Plans` tab.
+2. You can also switch modes with one click from the header icons (**Dock as right split pane**,
+   **Open in full tab**, or **Pop out to floating window** when docked), or add
+   `"mod": "forgetful-factory"` to a block in a personal layout under
    `~/.config/herdr-app/layouts/`.
 3. Select a Factory workspace when multiple `herdr` factories are running, inspect plan progress,
    correlated agents, and grouped tasks (`Now`, `Next`, `Done`), and click any agent or live-claimed
