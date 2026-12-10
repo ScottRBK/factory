@@ -4,6 +4,32 @@ from dataclasses import dataclass, fields
 from forgetful_factory.shared.errors import FactoryError
 from forgetful_factory.shared.validation import nonblank, positive_duration
 
+MAX_COMPACTION_TOKENS = 9_007_199_254_740_991
+
+
+@dataclass(frozen=True)
+class CompactionSettings:
+    """Per-agent context compaction settings stored in `agent.json`."""
+
+    max_tokens: int | None = None
+
+
+def validate_compaction(value: object) -> CompactionSettings:
+    """Validate an agent `compaction` object from `agent.json`."""
+    if not isinstance(value, dict):
+        raise ValueError('agent.compaction must be an object')
+    unknown = set(value) - {'max_tokens'}
+    if unknown:
+        raise ValueError('Unknown agent.compaction field(s): ' + ', '.join(sorted(unknown)))
+    if 'max_tokens' not in value:
+        return CompactionSettings()
+    max_tokens = value['max_tokens']
+    if type(max_tokens) is not int or max_tokens <= 0 or max_tokens > MAX_COMPACTION_TOKENS:
+        raise ValueError(
+            f'agent.compaction.max_tokens must be an integer between 1 and {MAX_COMPACTION_TOKENS}'
+        )
+    return CompactionSettings(max_tokens=max_tokens)
+
 
 @dataclass(frozen=True)
 class ForemanReply:

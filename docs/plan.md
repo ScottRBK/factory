@@ -92,6 +92,11 @@ DoD or prove that a model followed it. Existing factories are not automatically 
 
 ### Recent delivered changes
 
+- [Per-agent context compaction](adrs/agent-compaction.md): optional
+  `compaction: {"max_tokens": <int>}` in `.factory/agents/<role>/agent.json` enforces per-role
+  auto-compaction across all five `herdr` harnesses (`codex`, `claude_code`, `opencode`, `pi`, and
+  `antigravity`) for both Foreman and child roles, with `herdr` idle-safe `/compact` delivery and
+  OSC 7501 idle recovery on Antigravity.
 - [Herdr runtime and harness-agnostic coordinators](plans/herdr_runtime_adapter.md): `init
   --runtime herdr` runs Foreman, Feature Owner, Research, Implementation, and Review natively on
   `herdr-core` (`hc`) without `AgentShell` or `pi-agentshell-extension`

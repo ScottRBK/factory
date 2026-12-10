@@ -6,7 +6,11 @@ import re
 import tomllib
 from pathlib import Path
 
-from forgetful_factory.agents.model import FOREMAN_HARNESSES, WORKER_EFFORTS
+from forgetful_factory.agents.model import (
+    FOREMAN_HARNESSES,
+    WORKER_EFFORTS,
+    validate_compaction,
+)
 from forgetful_factory.shared.errors import FactoryError
 from forgetful_factory.shared.validation import nonblank
 
@@ -14,7 +18,7 @@ RESOURCE_FLAGS = ('inherit_personal_resources', 'inherit_project_resources',
                   'include_instruction_files', 'include_home_system_prompt')
 PATH_RESOURCES = ('skills', 'extensions', 'plugins')
 REQUIRED_AGENT_FIELDS = {'name', 'description', 'agent_type', 'model'}
-OPTIONAL_AGENT_FIELDS = {'effort', 'cwd', 'resources', 'can_delegate'}
+OPTIONAL_AGENT_FIELDS = {'effort', 'cwd', 'resources', 'can_delegate', 'compaction'}
 LOCAL_PATH_PREFIX = re.compile(r'(?i)^(?:[a-z]+:|~)')
 
 
@@ -31,7 +35,15 @@ def _local_selection(value: object, field: str, message: str) -> str:
     return selected
 
 
-def _validate_agent(value: object) -> dict:
+def _validate_agent_compaction(value: dict, runtime_kind: str) -> None:
+    if 'compaction' not in value:
+        return
+    if runtime_kind != 'herdr':
+        raise ValueError('agent.compaction is supported on the herdr runtime only')
+    validate_compaction(value['compaction'])
+
+
+def _validate_agent(value: object, *, runtime_kind: str = 'tmux') -> dict:
     if (not isinstance(value, dict) or not REQUIRED_AGENT_FIELDS <= set(value)
             or set(value) - REQUIRED_AGENT_FIELDS - OPTIONAL_AGENT_FIELDS):
         raise ValueError('Invalid agent fields')
@@ -50,6 +62,7 @@ def _validate_agent(value: object) -> dict:
         raise ValueError('agent.can_delegate must be a boolean')
     if 'cwd' in value:
         _local_selection(value['cwd'], 'agent.cwd', 'Agent cwd must select a local path')
+    _validate_agent_compaction(value, runtime_kind)
     return value
 
 
@@ -84,12 +97,12 @@ def _validate_resources(value: object) -> None:
             raise ValueError(f'Resource {key} must be a boolean')
 
 
-def read_definition(path: Path) -> dict:
+def read_definition(path: Path, *, runtime_kind: str = 'tmux') -> dict:
     try:
         document = json.loads(path.read_text(encoding='utf-8'))
         if not isinstance(document, dict) or set(document) != {'agent', 'roster'}:
             raise ValueError('Expected exactly agent and roster')
-        agent = _validate_agent(document['agent'])
+        agent = _validate_agent(document['agent'], runtime_kind=runtime_kind)
         _validate_roster(path, document['roster'], agent['agent_type'])
         _validate_resources(agent.get('resources', {}))
         return document
@@ -99,7 +112,7 @@ def read_definition(path: Path) -> dict:
 
 def _read_foreman_agent(path: Path, runtime_kind: str) -> dict:
     if runtime_kind != 'herdr':
-        return read_definition(path)['agent']
+        return read_definition(path, runtime_kind=runtime_kind)['agent']
     try:
         document = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
@@ -107,12 +120,12 @@ def _read_foreman_agent(path: Path, runtime_kind: str) -> dict:
     if not isinstance(document, dict):
         raise FactoryError(f'Invalid agent definition: {path}. Expected JSON object')
     if 'agent' in document or 'roster' in document:
-        return read_definition(path)['agent']
+        return read_definition(path, runtime_kind='herdr')['agent']
     agent = dict(document)
     agent.setdefault('name', path.parent.name)
     agent.setdefault('description', 'Foreman')
     try:
-        _validate_agent(agent)
+        _validate_agent(agent, runtime_kind='herdr')
         _validate_resources(agent.get('resources', {}))
     except (ValueError, TypeError, KeyError) as error:
         raise FactoryError(f'Invalid agent definition: {path}. {error}') from error

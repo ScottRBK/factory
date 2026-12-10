@@ -1256,6 +1256,703 @@ class HookExecutionAndApprovalTests(HerdrRoleFixtures):
         self.assertIn(f'LEN:{len(payload)}', output)
 
 
+class CompactionSupportTests(HerdrRoleFixtures):
+    def test_compaction_validation_and_role_discovery(self):
+        # Arrange
+        valid = self.agents / 'compact-role'
+        valid.mkdir()
+        (valid / 'agent.json').write_text(json.dumps({
+            'agent_type': 'codex',
+            'model': 'gpt-5.4',
+            'effort': 'high',
+            'compaction': {'max_tokens': 300000},
+        }), encoding='utf-8')
+        empty_cfg = self.agents / 'default-role'
+        empty_cfg.mkdir()
+        (empty_cfg / 'agent.json').write_text(json.dumps({
+            'agent_type': 'codex',
+            'model': 'gpt-5.4',
+            'effort': 'high',
+            'compaction': {},
+        }), encoding='utf-8')
+
+        # Act
+        listed = self.run_launcher('--list', '--workspace', str(self.workspace), '--json')
+
+        # Assert
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        by_name = {item['name']: item for item in json.loads(listed.stdout)}
+        self.assertEqual(by_name['compact-role']['compaction'], {'max_tokens': 300000})
+        self.assertNotIn('compaction', by_name['default-role'])
+
+        # Arrange / Act / Assert: invalid compaction settings fail cleanly
+        bad_role = self.agents / 'bad-compact'
+        bad_role.mkdir()
+        for bad in (None, 300000, {'extra': 1}, {'max_tokens': 0}, {'max_tokens': True},
+                    {'max_tokens': '300k'}):
+            with self.subTest(compaction=bad):
+                (bad_role / 'agent.json').write_text(json.dumps({
+                    'agent_type': 'codex', 'model': 'gpt-5.4', 'effort': 'high',
+                    'compaction': bad,
+                }), encoding='utf-8')
+                res = self.run_launcher('bad-compact', '--workspace', str(self.workspace))
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn('compaction', res.stderr)
+                self.assertNotIn('Traceback', res.stderr)
+
+    def test_codex_claude_and_opencode_native_compaction_wiring(self):
+        # Arrange: Codex, Claude (with baseline restore & disable conflict), and OpenCode
+        # (--standalone, variant stripping, invalid selector, and parent->child env isolation).
+        specs = [
+            ('codex-compact', {'agent_type': 'codex', 'model': 'gpt-5.4', 'effort': 'high',
+                               'compaction': {'max_tokens': 300000}}),
+            ('codex-default', {'agent_type': 'codex', 'model': 'gpt-5.4', 'effort': 'high'}),
+            ('claude-compact', {'agent_type': 'claude_code', 'model': 'claude-sonnet-4-5',
+                                'effort': 'high', 'compaction': {'max_tokens': 300000}}),
+            ('claude-default', {'agent_type': 'claude_code', 'model': 'claude-sonnet-4-5',
+                                'effort': 'high'}),
+            ('opencode-compact', {'agent_type': 'opencode',
+                                  'model': 'openrouter/anthropic/claude-sonnet-4-5#high',
+                                  'compaction': {'max_tokens': 300000}}),
+            ('opencode-default', {'agent_type': 'opencode', 'model': 'openai/gpt-5'}),
+        ]
+        for role_name, doc in specs:
+            role_dir = self.agents / role_name
+            role_dir.mkdir()
+            (role_dir / 'agent.json').write_text(json.dumps(doc), encoding='utf-8')
+
+        # Act: launch Codex, Claude (parent overwriting user 500000 -> child restores 500000,
+        # and parent overwriting unset -> child restores unset), and OpenCode (parent -> child).
+        user_oc_base = json.dumps({'compaction': {'keep': {'tokens': 12000}}})
+        res = self.run_launcher('codex-compact', '--workspace', str(self.workspace))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        res = self.run_launcher('codex-default', '--workspace', str(self.workspace))
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+        claude_parent_env = dict(self.env, CLAUDE_CODE_AUTO_COMPACT_WINDOW='500000')
+        res = self.run_launcher(
+            'claude-compact', '--workspace', str(self.workspace), env=claude_parent_env,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        calls = [item for item in self.cli_events() if 'args' in item]
+        claude_parent_call = calls[-1]
+        # Child inherits parent's full env -> must restore user's 500000!
+        res = self.run_launcher(
+            'claude-default', '--workspace', str(self.workspace), env=claude_parent_call['env'],
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        # Child inheriting parent that started with unset window -> must restore unset!
+        res = self.run_launcher('claude-compact', '--workspace', str(self.workspace))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        claude_unset_parent = [item for item in self.cli_events() if 'args' in item][-1]
+        res = self.run_launcher(
+            'claude-default', '--workspace', str(self.workspace), env=claude_unset_parent['env'],
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+        # OpenCode parent with user baseline -> child inheriting parent's env must not inherit
+        # parent's limit.input or compaction.auto!
+        oc_parent_env = dict(self.env, OPENCODE_CONFIG_CONTENT=user_oc_base)
+        res = self.run_launcher(
+            'opencode-compact', '--workspace', str(self.workspace), env=oc_parent_env,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        oc_parent_call = [item for item in self.cli_events() if 'args' in item][-1]
+        res = self.run_launcher(
+            'opencode-default', '--workspace', str(self.workspace), env=oc_parent_call['env'],
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+        # Conflict / validation failures: Claude DISABLE_AUTO_COMPACT & OpenCode model without '/'
+        for var in ('DISABLE_AUTO_COMPACT', 'DISABLE_COMPACT'):
+            bad = self.run_launcher(
+                'claude-compact', '--workspace', str(self.workspace),
+                env=dict(self.env, **{var: '1'}),
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn(var, bad.stderr)
+            self.assertNotIn('Traceback', bad.stderr)
+        bad_oc = self.agents / 'opencode-bad-model'
+        bad_oc.mkdir()
+        (bad_oc / 'agent.json').write_text(json.dumps({
+            'agent_type': 'opencode', 'model': 'gpt-5',
+            'compaction': {'max_tokens': 300000},
+        }), encoding='utf-8')
+        bad_oc_res = self.run_launcher('opencode-bad-model', '--workspace', str(self.workspace))
+        self.assertNotEqual(bad_oc_res.returncode, 0)
+        self.assertIn('provider/model', bad_oc_res.stderr)
+
+        # Assert
+        all_calls = [item for item in self.cli_events() if 'args' in item]
+        codex_compact, codex_default = all_calls[0], all_calls[1]
+        claude_from_user, claude_restored_user = all_calls[2], all_calls[3]
+        claude_from_unset, claude_restored_unset = all_calls[4], all_calls[5]
+        oc_compact, oc_child_default = all_calls[6], all_calls[7]
+
+        self.assertIn('model_auto_compact_token_limit=300000', codex_compact['args'])
+        self.assertFalse(any(
+            'model_auto_compact_token_limit' in arg for arg in codex_default['args']
+        ))
+
+        self.assertEqual(claude_from_user['env'].get('CLAUDE_CODE_AUTO_COMPACT_WINDOW'), '300000')
+        self.assertEqual(
+            claude_restored_user['env'].get('CLAUDE_CODE_AUTO_COMPACT_WINDOW'), '500000',
+        )
+        self.assertEqual(claude_from_unset['env'].get('CLAUDE_CODE_AUTO_COMPACT_WINDOW'), '300000')
+        self.assertNotIn('CLAUDE_CODE_AUTO_COMPACT_WINDOW', claude_restored_unset['env'])
+
+        self.assertIn('--standalone', oc_compact['args'])
+        self.assertIn('openrouter/anthropic/claude-sonnet-4-5#high', oc_compact['args'])
+        self.assertNotIn('--standalone', oc_child_default['args'])
+        oc_cfg = json.loads(oc_compact['env']['OPENCODE_CONFIG_CONTENT'])
+        self.assertEqual(oc_cfg['compaction'], {'keep': {'tokens': 12000}, 'auto': True})
+        model_limit = (
+            oc_cfg['providers']['openrouter']['models']['anthropic/claude-sonnet-4-5']['limit']
+        )
+        self.assertEqual(model_limit, {'input': 300000})
+        self.assertNotIn('context', model_limit)
+        oc_child_cfg = json.loads(oc_child_default['env']['OPENCODE_CONFIG_CONTENT'])
+        self.assertEqual(oc_child_cfg['compaction'], {'keep': {'tokens': 12000}})
+        self.assertNotIn('providers', oc_child_cfg)
+
+    def test_pi_extension_compacts_on_agent_settled_and_guards_errors(self):
+        # Arrange: fake pi enforces compact() is NEVER called before agent_settled.
+        compact_log = self.root / 'pi-compact.jsonl'
+        _write_executable(
+            self.bin_dir / 'pi',
+            '#!/usr/bin/env python3\n'
+            'import json, os, shutil, subprocess, sys\n'
+            'args = sys.argv[1:]\n'
+            'ext = next(args[i + 1] for i, a in enumerate(args)\n'
+            '           if a == "--extension" and args[i + 1].endswith("herdr-pi-events.mjs"))\n'
+            'node = shutil.which("node")\n'
+            'assert node, "node binary required for fake pi extension test"\n'
+            'driver = (\n'
+            '  "import { pathToFileURL } from \\"node:url\\";\\n"\n'
+            '  "import { appendFileSync } from \\"node:fs\\";\\n"\n'
+            '  f"const mod = await import(pathToFileURL({json.dumps(ext)}).href);\\n"\n'
+            '  "const handlers = {};\\n"\n'
+            '  "const api = { on(t, fn) { (handlers[t] ||= []).push(fn); } };\\n"\n'
+            '  "await mod.default(api);\\n"\n'
+            '  "let currentTokens = 100000;\\n"\n'
+            '  "let settled = false;\\n"\n'
+            '  "let pendingCompact = null;\\n"\n'
+            '  "const logPath = process.env.PI_COMPACT_LOG;\\n"\n'
+            '  "const ctx = {\\n"\n'
+            '  "  sessionManager: { getSessionId: () => \\"pi-compact-1\\" },\\n"\n'
+            '  "  getContextUsage: () => ({ tokens: currentTokens }),\\n"\n'
+            '  "  compact: (opts) => {\\n"\n'
+            '  "    if (!settled) throw new Error(\\"compact called before agent_settled\\");\\n"\n'
+            '  "    const rec = JSON.stringify({ tokens: currentTokens });\\n"\n'
+            '  "    appendFileSync(logPath, rec + \\"\\\\n\\");\\n"\n'
+            '  "    pendingCompact = opts;\\n"\n'
+            '  "  },\\n"\n'
+            '  "};\\n"\n'
+            '  "const emit = async (t, ev = {}) => {\\n"\n'
+            '  "  for (const fn of handlers[t] || []) await fn(ev, ctx);\\n"\n'
+            '  "};\\n"\n'
+            '  "const ok = { messages: [{ role: \\"assistant\\", stopReason: \\"stop\\" }] };\\n"\n'
+            '  "const err = { messages: [{ role: \\"assistant\\", stopReason: \\"error\\",\\n"\n'
+            '  "  errorMessage: \\"boom\\" }] };\\n"\n'
+            '  "await emit(\\"session_start\\");\\n"\n'
+            '  "settled = false; await emit(\\"agent_end\\", ok);\\n"\n'
+            '  "settled = true; await emit(\\"agent_settled\\", { aborted: false });\\n"\n'
+            '  "currentTokens = 350000;\\n"\n'
+            '  "settled = false; await emit(\\"agent_end\\", err);\\n"\n'
+            '  "settled = true; await emit(\\"agent_settled\\", { aborted: false });\\n"\n'
+            '  "settled = false; await emit(\\"agent_end\\", ok);\\n"\n'
+            '  "settled = true; await emit(\\"agent_settled\\", { aborted: true });\\n"\n'
+            '  "settled = false; await emit(\\"agent_start\\");\\n"\n'
+            '  "await emit(\\"agent_end\\", ok);\\n"\n'
+            '  "settled = true; await emit(\\"agent_settled\\", { aborted: false });\\n"\n'
+            '  "pendingCompact.onComplete({});\\n"\n'
+            '  "currentTokens = 360000;\\n"\n'
+            '  "settled = false; await emit(\\"agent_start\\");\\n"\n'
+            '  "await emit(\\"agent_end\\", ok);\\n"\n'
+            '  "settled = true; await emit(\\"agent_settled\\", { aborted: false });\\n"\n'
+            '  "pendingCompact.onError(new Error(\\"failed\\"));\\n"\n'
+            ')\n'
+            'subprocess.run([node, "--input-type=module", "-e", driver], check=True)\n',
+        )
+        role_dir = self.agents / 'pi-compact'
+        role_dir.mkdir()
+        (role_dir / 'agent.json').write_text(json.dumps({
+            'agent_type': 'pi',
+            'model': 'anthropic/claude-sonnet-4-5',
+            'effort': 'high',
+            'compaction': {'max_tokens': 300000},
+        }), encoding='utf-8')
+        env = dict(self.env, PI_COMPACT_LOG=str(compact_log), FACTORY_HERDR_OSC_TARGET='stdout')
+
+        # Act
+        res = self.run_launcher('pi-compact', '--workspace', str(self.workspace), env=env)
+
+        # Assert
+        self.assertEqual(res.returncode, 0, res.stderr)
+        calls = [json.loads(line) for line in compact_log.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual(calls, [{'tokens': 350000}, {'tokens': 360000}])
+        oscs = _parse_osc(res.stdout)
+        compact_indices = [i for i, item in enumerate(oscs) if item.get('title') == 'compact']
+        self.assertEqual(len(compact_indices), 2)
+        first_idx, second_idx = compact_indices
+        # No premature idle emitted between agent_start -> working(compact).
+        self.assertEqual(oscs[first_idx - 1]['state'], 'working')
+        self.assertEqual(oscs[first_idx]['state'], 'working')
+        # Between first compact start and second compact start: idle (onComplete), working (turn 2).
+        between = [item['state'] for item in oscs[first_idx + 1:second_idx]]
+        self.assertEqual(between, ['idle', 'working'])
+        # After second compact's onError, OSC returns to idle before final done.
+        self.assertEqual(oscs[second_idx + 1]['state'], 'idle')
+
+        # Verify child Pi role without compaction strips inherited FACTORY_AUTO_COMPACT_TOKENS.
+        child_pi = self.agents / 'pi-default'
+        child_pi.mkdir()
+        (child_pi / 'agent.json').write_text(json.dumps({
+            'agent_type': 'pi', 'model': 'anthropic/claude-sonnet-4-5', 'effort': 'high',
+        }), encoding='utf-8')
+        _write_executable(self.bin_dir / 'pi', FAKE_CLI)
+        child_res = self.run_launcher(
+            'pi-default', '--workspace', str(self.workspace),
+            env=dict(self.env, FACTORY_AUTO_COMPACT_TOKENS='300000'),
+        )
+        self.assertEqual(child_res.returncode, 0, child_res.stderr)
+        child_call = [item for item in self.cli_events() if item.get('name') == 'pi'][-1]
+        self.assertNotIn('FACTORY_AUTO_COMPACT_TOKENS', child_call['env'])
+
+    def test_antigravity_stop_hook_signals_compaction_with_dedupe_and_guards(self):
+        # Arrange
+        transcript = self.root / 'transcript.jsonl'
+        events_file = self.root / 'events.jsonl'
+        state_file = self.root / 'compact-state.json'
+        signal_file = self.root / 'compact-signal.json'
+        meta_file = self.root / 'compact-meta.json'
+
+        def run_hook(payload: dict, *, with_events: bool) -> subprocess.CompletedProcess[str]:
+            env = dict(
+                self.env,
+                FACTORY_AUTO_COMPACT_TOKENS='300000',
+                FACTORY_HERDR_COMPACT_STATE=str(state_file),
+                FACTORY_HERDR_COMPACT_SIGNAL=str(signal_file),
+                FACTORY_HERDR_COMPACT_META=str(meta_file),
+                FACTORY_HERDR_OSC_TARGET='stdout',
+            )
+            if with_events:
+                env['FACTORY_HERDR_EVENTS_FILE'] = str(events_file)
+            else:
+                env.pop('FACTORY_HERDR_EVENTS_FILE', None)
+            return subprocess.run(
+                [sys.executable, '-P', '-m', LAUNCHER_MODULE, '--internal-hook', 'antigravity'],
+                input=json.dumps(payload),
+                text=True,
+                capture_output=True,
+                env=env,
+                timeout=10,
+            )
+
+        base_payload = {
+            'hookEventName': 'Stop',
+            'conversationId': 'conv-1',
+            'transcriptPath': str(transcript),
+            'fullyIdle': True,
+            'terminationReason': 'NO_TOOL_CALL',
+        }
+
+        # Case 1: below threshold -> no signal, but transcript_path IS recorded in meta_file.
+        transcript.write_text(json.dumps({
+            'type': 'PLANNER_RESPONSE', 'step_index': 10,
+            'input_tokens': 20000, 'cache_read_tokens': 200000, 'content': 'ok',
+        }) + '\n', encoding='utf-8')
+        self.assertEqual(run_hook(base_payload, with_events=True).returncode, 0)
+        events = [json.loads(line) for line in events_file.read_text().splitlines()]
+        self.assertFalse(any(e.get('kind') == 'compact_needed' for e in events))
+        self.assertEqual(json.loads(meta_file.read_text())['transcript_path'], str(transcript))
+
+        # Case 2: above threshold, fullyIdle=False or ERROR/USER_CANCELED -> skipped
+        transcript.write_text(json.dumps({
+            'type': 'PLANNER_RESPONSE', 'step_index': 12,
+            'input_tokens': 50000, 'cache_read_tokens': 260000, 'content': 'big',
+        }) + '\n', encoding='utf-8')
+        for override in ({'fullyIdle': False}, {'terminationReason': 'USER_CANCELED'},
+                         {'terminationReason': 'ERROR'}):
+            self.assertEqual(run_hook({**base_payload, **override}, with_events=True).returncode, 0)
+        events = [json.loads(line) for line in events_file.read_text().splitlines()]
+        self.assertFalse(any(e.get('kind') == 'compact_needed' for e in events))
+
+        # Case 3: CHECKPOINT after latest PLANNER_RESPONSE -> skipped
+        transcript.write_text(
+            json.dumps({'type': 'PLANNER_RESPONSE', 'step_index': 12,
+                        'input_tokens': 50000, 'cache_read_tokens': 260000}) + '\n'
+            + json.dumps({'type': 'CHECKPOINT', 'step_index': 13, 'status': 'DONE'}) + '\n',
+            encoding='utf-8',
+        )
+        self.assertEqual(run_hook(base_payload, with_events=True).returncode, 0)
+        events = [json.loads(line) for line in events_file.read_text().splitlines()]
+        self.assertFalse(any(e.get('kind') == 'compact_needed' for e in events))
+
+        # Case 4: above threshold on Foreman (events_file) -> emits once and dedupes same step
+        transcript.write_text(json.dumps({
+            'type': 'PLANNER_RESPONSE', 'step_index': 14,
+            'input_tokens': 50000, 'cache_read_tokens': 260000, 'content': 'ready',
+        }) + '\n', encoding='utf-8')
+        self.assertEqual(run_hook(base_payload, with_events=True).returncode, 0)
+        self.assertEqual(run_hook(base_payload, with_events=True).returncode, 0)
+        compact_events = [
+            json.loads(line) for line in events_file.read_text().splitlines()
+            if json.loads(line).get('kind') == 'compact_needed'
+        ]
+        self.assertEqual(len(compact_events), 1)
+        self.assertEqual(compact_events[0]['tokens'], 310000)
+        self.assertEqual(compact_events[0]['step_index'], 14)
+
+        # Case 5: child role (no events_file) on a new step -> writes compact-signal.json
+        transcript.write_text(json.dumps({
+            'type': 'PLANNER_RESPONSE', 'step_index': 20,
+            'input_tokens': 60000, 'cache_read_tokens': 250000, 'content': 'child',
+        }) + '\n', encoding='utf-8')
+        self.assertEqual(run_hook(base_payload, with_events=False).returncode, 0)
+        self.assertTrue(signal_file.is_file())
+        sig = json.loads(signal_file.read_text(encoding='utf-8'))
+        self.assertEqual(sig['tokens'], 310000)
+        self.assertEqual(sig['step_index'], 20)
+        self.assertIn('created_at', sig)
+
+        # Case 6: non-TTY headless Antigravity run does NOT export FACTORY_HERDR_COMPACT_SIGNAL.
+        headless_role = self.agents / 'agy-headless'
+        headless_role.mkdir()
+        (headless_role / 'agent.json').write_text(json.dumps({
+            'agent_type': 'antigravity', 'model': 'gemini-3-pro', 'effort': 'high',
+            'compaction': {'max_tokens': 300000},
+        }), encoding='utf-8')
+        res = self.run_launcher('agy-headless', '--workspace', str(self.workspace))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        agy_call = [item for item in self.cli_events() if item.get('name') == 'agy'][-1]
+        self.assertNotIn('FACTORY_HERDR_COMPACT_SIGNAL', agy_call['env'])
+        self.assertIn('FACTORY_HERDR_COMPACT_META', agy_call['env'])
+
+    def _spawn_pty_role(self, role_name: str, env: dict[str, str]):
+        master, slave = pty.openpty()
+        trampoline = (
+            'import fcntl, os, sys, termios\n'
+            'os.setsid()\n'
+            'fcntl.ioctl(0, termios.TIOCSCTTY, 0)\n'
+            'os.execvpe(sys.executable, [sys.executable, "-P", "-m", *sys.argv[1:]], os.environ)\n'
+        )
+        process = subprocess.Popen(
+            [sys.executable, '-c', trampoline, LAUNCHER_MODULE,
+             role_name, '--workspace', str(self.workspace)],
+            cwd=self.workspace, env=env, stdin=slave, stdout=slave, stderr=slave, close_fds=True,
+        )
+        os.close(slave)
+        os.set_blocking(master, False)
+
+        def _cleanup() -> None:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=3)
+            try:
+                os.close(master)
+            except OSError:
+                pass
+
+        self.addCleanup(_cleanup)
+        return master, process
+
+    @staticmethod
+    def _drain_pty_until_exit(
+        master: int,
+        process: subprocess.Popen[bytes],
+        *,
+        timeout: float = 10.0,
+    ) -> bytes:
+        import time as _time
+
+        chunks: list[bytes] = []
+        deadline = _time.monotonic() + timeout
+        while _time.monotonic() < deadline:
+            remaining = max(0.02, min(0.2, deadline - _time.monotonic()))
+            readable, _, _ = select.select([master], [], [], remaining)
+            if master in readable:
+                try:
+                    data = os.read(master, 65536)
+                except OSError:
+                    break
+                if not data:
+                    break
+                chunks.append(data)
+            if process.poll() is not None and not select.select([master], [], [], 0)[0]:
+                break
+        return b''.join(chunks)
+
+    def test_antigravity_pty_child_auto_compacts_and_recovers_osc_idle(self):
+        # Arrange: fake agy triggers Stop hook over threshold, then reads /compact.
+        transcript = self.root / 'child-transcript.jsonl'
+        transcript.write_text(json.dumps({
+            'type': 'PLANNER_RESPONSE', 'step_index': 7,
+            'input_tokens': 40000, 'cache_read_tokens': 270000, 'content': 'Done turn',
+        }) + '\n', encoding='utf-8')
+        _write_executable(
+            self.bin_dir / 'agy',
+            '#!/usr/bin/env python3\n'
+            'import json, os, subprocess, sys, termios\n'
+            'from pathlib import Path\n'
+            'attrs = termios.tcgetattr(0)\n'
+            'attrs[3] &= ~(termios.ECHO | termios.ICANON)\n'
+            'termios.tcsetattr(0, termios.TCSANOW, attrs)\n'
+            'args = sys.argv[1:]\n'
+            'hook_dir = next(\n'
+            '    Path(args[i + 1]) for i, a in enumerate(args)\n'
+            '    if a == "--add-dir" and (Path(args[i + 1]) / ".agents/hooks.json").is_file()\n'
+            ')\n'
+            'hooks = json.loads((hook_dir / ".agents/hooks.json").read_text())\n'
+            'stop_cmd = hooks["herdr-session"]["Stop"][0]["command"]\n'
+            'payload = {"hookEventName": "Stop", "conversationId": "c-child",\n'
+            '           "transcriptPath": os.environ["FAKE_TRANSCRIPT"], "fullyIdle": True}\n'
+            'subprocess.run(\n'
+            '    stop_cmd, shell=True, input=json.dumps(payload), text=True, check=True,\n'
+            ')\n'
+            'buf = bytearray()\n'
+            'while b"\\r" not in buf and b"\\n" not in buf:\n'
+            '    chunk = os.read(0, 1024)\n'
+            '    if not chunk:\n'
+            '        break\n'
+            '    buf.extend(chunk)\n'
+            'cmd_text = buf.decode("utf-8", errors="ignore").strip()\n'
+            'sys.stdout.write(f"GOT:{cmd_text}\\nConversation compacted\\n")\n'
+            'sys.stdout.flush()\n',
+        )
+        role = self.agents / 'child-agy-compact'
+        role.mkdir()
+        (role / 'agent.json').write_text(json.dumps({
+            'agent_type': 'antigravity',
+            'model': 'gemini-3-pro',
+            'effort': 'high',
+            'compaction': {'max_tokens': 300000},
+        }), encoding='utf-8')
+        env = dict(self.env, FAKE_TRANSCRIPT=str(transcript), FACTORY_HERDR_OSC_TARGET='stdout')
+        env.pop('HC_TERMINAL_ID', None)
+
+        master, process = self._spawn_pty_role('child-agy-compact', env)
+        raw = self._drain_pty_until_exit(master, process, timeout=10.0)
+        code = process.wait(timeout=5)
+
+        # Assert
+        output = raw.decode('utf-8', errors='replace')
+        self.assertEqual(code, 0, output)
+        self.assertIn('GOT:/compact', output)
+        oscs = _parse_osc(output)
+        compact_working = [i for i, item in enumerate(oscs)
+                           if item.get('state') == 'working' and item.get('title') == 'compact']
+        self.assertTrue(compact_working, oscs)
+        after_compact = [item['state'] for item in oscs[compact_working[-1] + 1:]]
+        self.assertIn('idle', after_compact)
+
+    def test_antigravity_pty_never_injects_into_paused_draft_and_discards_on_submit(self):
+        # Arrange: user types a partial draft and pauses >0.4s after Stop signal; no /compact!
+        import time as _time
+
+        transcript = self.root / 'draft-transcript.jsonl'
+        transcript.write_text(json.dumps({
+            'type': 'PLANNER_RESPONSE', 'step_index': 9,
+            'input_tokens': 50000, 'cache_read_tokens': 260000, 'content': 'Done',
+        }) + '\n', encoding='utf-8')
+        _write_executable(
+            self.bin_dir / 'agy',
+            '#!/usr/bin/env python3\n'
+            'import json, os, select, subprocess, sys, termios, time\n'
+            'from pathlib import Path\n'
+            'attrs = termios.tcgetattr(0)\n'
+            'attrs[3] &= ~(termios.ECHO | termios.ICANON)\n'
+            'termios.tcsetattr(0, termios.TCSANOW, attrs)\n'
+            'args = sys.argv[1:]\n'
+            'hook_dir = next(\n'
+            '    Path(args[i + 1]) for i, a in enumerate(args)\n'
+            '    if a == "--add-dir" and (Path(args[i + 1]) / ".agents/hooks.json").is_file()\n'
+            ')\n'
+            'hooks = json.loads((hook_dir / ".agents/hooks.json").read_text())\n'
+            'stop_cmd = hooks["herdr-session"]["Stop"][0]["command"]\n'
+            'sys.stdout.write("BOOTED\\n")\n'
+            'sys.stdout.flush()\n'
+            'buf = bytearray()\n'
+            'while b"partial draft" not in buf:\n'
+            '    chunk = os.read(0, 1024)\n'
+            '    if not chunk:\n'
+            '        break\n'
+            '    buf.extend(chunk)\n'
+            'payload = {"hookEventName": "Stop", "conversationId": "c-draft",\n'
+            '           "transcriptPath": os.environ["FAKE_TRANSCRIPT"], "fullyIdle": True}\n'
+            'subprocess.run(\n'
+            '    stop_cmd, shell=True, input=json.dumps(payload), text=True, check=True,\n'
+            ')\n'
+            'sys.stdout.write("SIGNAL_WRITTEN\\n")\n'
+            'sys.stdout.flush()\n'
+            'while b"\\r" not in buf and b"\\n" not in buf:\n'
+            '    chunk = os.read(0, 1024)\n'
+            '    if not chunk:\n'
+            '        break\n'
+            '    buf.extend(chunk)\n'
+            'end = time.monotonic() + 0.45\n'
+            'extra = bytearray()\n'
+            'while time.monotonic() < end:\n'
+            '    r, _, _ = select.select([0], [], [], 0.05)\n'
+            '    if r:\n'
+            '        extra.extend(os.read(0, 1024))\n'
+            'sys.stdout.write("LINE:" + buf.decode("utf-8", errors="ignore").strip() + "\\n")\n'
+            'if extra:\n'
+            '    sys.stdout.write("EXTRA:" + extra.decode("utf-8", errors="ignore") + "\\n")\n'
+            'sys.stdout.flush()\n',
+        )
+        role = self.agents / 'child-agy-draft'
+        role.mkdir()
+        (role / 'agent.json').write_text(json.dumps({
+            'agent_type': 'antigravity', 'model': 'gemini-3-pro', 'effort': 'high',
+            'compaction': {'max_tokens': 300000},
+        }), encoding='utf-8')
+        env = dict(self.env, FAKE_TRANSCRIPT=str(transcript), FACTORY_HERDR_OSC_TARGET='stdout')
+        env.pop('HC_TERMINAL_ID', None)
+
+        master, process = self._spawn_pty_role('child-agy-draft', env)
+        buf = bytearray()
+
+        def wait_for(token: bytes) -> None:
+            deadline = _time.monotonic() + 5.0
+            while _time.monotonic() < deadline and token not in buf:
+                readable, _, _ = select.select([master], [], [], 0.05)
+                if master in readable:
+                    buf.extend(os.read(master, 65536))
+            self.assertIn(token, buf)
+
+        wait_for(b'BOOTED')
+        os.write(master, b'partial draft')
+        wait_for(b'SIGNAL_WRITTEN')
+        _time.sleep(0.5)
+        self.assertIsNone(process.poll(), 'Compaction must not submit unfinished draft')
+        os.write(master, b'\r')
+        buf.extend(self._drain_pty_until_exit(master, process, timeout=5.0))
+        code = process.wait(timeout=5)
+
+        output = buf.decode('utf-8', errors='replace')
+        self.assertEqual(code, 0, output)
+        self.assertIn('LINE:partial draft', output)
+        self.assertNotIn('/compact', output)
+
+    def test_antigravity_pty_split_escape_large_stdout_checkpoint_and_deadline(self):
+        # Arrange: exercises split bracketed paste, >2048-char trailing redraw after marker,
+        # /compact <args> (not bare), CHECKPOINT-only fallback, and deadline recovery.
+        import time as _time
+
+        transcript = self.root / 'checkpoint-transcript.jsonl'
+        transcript.write_text(json.dumps({
+            'type': 'PLANNER_RESPONSE', 'step_index': 1,
+            'input_tokens': 1000, 'cache_read_tokens': 0, 'content': 'hi',
+        }) + '\n', encoding='utf-8')
+        _write_executable(
+            self.bin_dir / 'agy',
+            '#!/usr/bin/env python3\n'
+            'import json, os, subprocess, sys, termios\n'
+            'from pathlib import Path\n'
+            'attrs = termios.tcgetattr(0)\n'
+            'attrs[3] &= ~(termios.ECHO | termios.ICANON)\n'
+            'termios.tcsetattr(0, termios.TCSANOW, attrs)\n'
+            'args = sys.argv[1:]\n'
+            'hook_dir = next(\n'
+            '    Path(args[i + 1]) for i, a in enumerate(args)\n'
+            '    if a == "--add-dir" and (Path(args[i + 1]) / ".agents/hooks.json").is_file()\n'
+            ')\n'
+            'hooks = json.loads((hook_dir / ".agents/hooks.json").read_text())\n'
+            'stop_cmd = hooks["herdr-session"]["Stop"][0]["command"]\n'
+            'payload = {"hookEventName": "Stop", "conversationId": "c-chk",\n'
+            '           "transcriptPath": os.environ["FAKE_TRANSCRIPT"], "fullyIdle": True}\n'
+            'subprocess.run(\n'
+            '    stop_cmd, shell=True, input=json.dumps(payload), text=True, check=True,\n'
+            ')\n'
+            'sys.stdout.write("OUT:ready\\n")\n'
+            'sys.stdout.flush()\n'
+            'def read_line():\n'
+            '    b = bytearray()\n'
+            '    while b"\\r" not in b and b"\\n" not in b:\n'
+            '        c = os.read(0, 1024)\n'
+            '        if not c:\n'
+            '            break\n'
+            '        b.extend(c)\n'
+            '    return b.decode("utf-8", errors="ignore")\n'
+            'read_line()\n'
+            'sys.stdout.write("Nothing to compact yet." + (" " * 4096) + "\\n")\n'
+            'sys.stdout.flush()\n'
+            'read_line()\n'
+            'with open(os.environ["FAKE_TRANSCRIPT"], "a", encoding="utf-8") as f:\n'
+            '    f.write(json.dumps({"type": "CHECKPOINT", "step_index": 2}) + "\\n")\n'
+            'sys.stdout.write("SILENT_CHECKPOINT_DONE\\n")\n'
+            'sys.stdout.flush()\n'
+            'read_line()\n'
+            'sys.stdout.write("WAITING_DEADLINE\\n")\n'
+            'sys.stdout.flush()\n'
+            'read_line()\n',
+        )
+        role = self.agents / 'foreman-agy-paste'
+        role.mkdir()
+        (role / 'agent.json').write_text(json.dumps({
+            'agent_type': 'antigravity', 'model': 'gemini-3-pro', 'effort': 'high',
+        }), encoding='utf-8')
+        env = dict(
+            self.env,
+            FAKE_TRANSCRIPT=str(transcript),
+            FACTORY_HERDR_OSC_TARGET='stdout',
+            FACTORY_HERDR_COMPACT_DEADLINE='0.35',
+        )
+        env.pop('HC_TERMINAL_ID', None)
+
+        master, process = self._spawn_pty_role('foreman-agy-paste', env)
+        buf = bytearray()
+
+        def read_until(needle: bytes, limit: float = 5.0) -> None:
+            end = _time.monotonic() + limit
+            while _time.monotonic() < end and needle not in buf:
+                readable, _, _ = select.select([master], [], [], 0.05)
+                if master in readable:
+                    buf.extend(os.read(master, 65536))
+            self.assertIn(needle, buf)
+
+        read_until(b'OUT:ready')
+        # 1. Split bracketed paste across two writes + >4096-char trailing redraw after marker
+        os.write(master, b'\x1b[')
+        _time.sleep(0.05)
+        os.write(master, b'200~/compact\x1b[201~\r')
+        read_until(b'Nothing to compact yet.')
+        # 2. Second bare /compact with NO text marker -> recovered via appended CHECKPOINT line
+        os.write(master, b'/compact\r')
+        read_until(b'SILENT_CHECKPOINT_DONE')
+        _time.sleep(0.35)
+        # 3. Third bare /compact with NO marker and NO checkpoint -> recovered via 0.35s deadline
+        os.write(master, b'/compact\r')
+        read_until(b'WAITING_DEADLINE')
+        _time.sleep(0.45)
+        # 4. /compact with arguments -> ordinary working (NOT title=compact), then exit
+        os.write(master, b'/compact keep plan\r')
+        buf.extend(self._drain_pty_until_exit(master, process, timeout=5.0))
+        code = process.wait(timeout=5)
+
+        output = buf.decode('utf-8', errors='replace')
+        self.assertEqual(code, 0, output)
+        oscs = _parse_osc(output)
+        compact_indices = [
+            i for i, item in enumerate(oscs)
+            if item.get('state') == 'working' and item.get('title') == 'compact'
+        ]
+        # Exactly 3 bare /compact invocations (the 4th with arguments has no title=compact).
+        self.assertEqual(len(compact_indices), 3, oscs)
+        for idx in compact_indices:
+            self.assertEqual(oscs[idx + 1]['state'], 'idle', oscs[idx:idx + 3])
+        last_working = [
+            item for item in oscs[compact_indices[-1] + 2:]
+            if item.get('state') == 'working'
+        ]
+        self.assertTrue(last_working and 'title' not in last_working[0], oscs)
+
+
 class ModelCatalogTests(HerdrRoleFixtures):
     def test_list_native_models_and_cli_for_all_harnesses(self):
         # Arrange

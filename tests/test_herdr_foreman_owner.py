@@ -84,7 +84,21 @@ elif name == 'pi' and '--extension' in args:
         if 'EXIT_FAKE' in text:
             sys.exit(0)
         if events_file:
-            if text.startswith('TURN_ERROR:'):
+            if text == 'SET_WORKING':
+                sys.stdout.write('\x1b]7501;state=working:app=pi\x1b\\')
+                sys.stdout.flush()
+                record = None
+            elif text == 'EMIT_COMPACT_IDLE':
+                sys.stdout.write('\x1b]7501;state=idle:app=pi\x1b\\')
+                sys.stdout.flush()
+                record = {'kind': 'compact_needed', 'tokens': 310000, 'limit': 300000,
+                          'step_index': 5}
+            elif text == 'EMIT_COMPACT_BUSY':
+                sys.stdout.write('\x1b]7501;state=working:app=pi\x1b\\')
+                sys.stdout.flush()
+                record = {'kind': 'compact_needed', 'tokens': 310000, 'limit': 300000,
+                          'step_index': 6}
+            elif text.startswith('TURN_ERROR:'):
                 record = {'kind': 'turn_error', 'error': text.split(':', 1)[1]}
             elif text.startswith('REPLY:'):
                 record = {'kind': 'text', 'text': text.split(':', 1)[1]}
@@ -541,6 +555,54 @@ class HerdrForemanTerminalTests(HerdrLifecycleFixture):
         client = HerdrClient(self.workspace, session=self.session, env=self.env)
         client.kill_terminal_sync(terminal_id)
         client.remove_terminal_sync(terminal_id)
+
+    def test_compact_needed_event_sends_compact_when_idle_and_skips_when_busy(self):
+        # Arrange
+        self.write_foreman_role()
+        terminal = self._build_terminal(replies=True)
+        terminal.start()
+        self.addCleanup(terminal.close)
+
+        # Act 1: trigger compact_needed while idle
+        terminal.send('EMIT_COMPACT_IDLE')
+        replies_idle = terminal.wait(0.6)
+
+        # Assert 1: /compact sent and no spurious reply forwarded to Discord
+        self.assertEqual(replies_idle, [])
+        inputs = [r['text'] for r in self.pi_records() if r.get('kind') == 'input']
+        self.assertIn('/compact', inputs)
+        send_reqs = [
+            r['params'] for r in self.control.requests()
+            if r['method'] == 'terminal.send' and r['params'].get('text') == '/compact'
+        ]
+        self.assertTrue(send_reqs)
+        self.assertEqual(send_reqs[0].get('if'), 'idle')
+
+        # Act 2: set working, confirm observed by hc, then trigger compact_needed -> skipped cleanly
+        compact_count_before = inputs.count('/compact')
+        compact_rpcs_before = len(send_reqs)
+        terminal.send('SET_WORKING')
+        assert terminal.target is not None
+        client = HerdrClient(self.workspace, session=self.session, env=self.env)
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            info = client.get_terminal_sync(terminal.target.terminal_id)
+            if (info.get('status') or {}).get('state') == 'working':
+                break
+            time.sleep(0.02)
+        terminal.send('EMIT_COMPACT_BUSY')
+        replies_busy = terminal.wait(0.4)
+
+        # Assert 2: RPC was attempted with if='idle' and rejected cleanly; no second /compact input
+        self.assertEqual(replies_busy, [])
+        compact_rpcs_after = [
+            r['params'] for r in self.control.requests()
+            if r['method'] == 'terminal.send' and r['params'].get('text') == '/compact'
+        ]
+        self.assertEqual(len(compact_rpcs_after), compact_rpcs_before + 1)
+        self.assertEqual(compact_rpcs_after[-1].get('if'), 'idle')
+        inputs_after = [r['text'] for r in self.pi_records() if r.get('kind') == 'input']
+        self.assertEqual(inputs_after.count('/compact'), compact_count_before)
 
 
 class HerdrForemanOwnerContractTests(PersistentForemanContract, unittest.TestCase):
@@ -1030,6 +1092,127 @@ class HerdrForemanOwnerTests(HerdrLifecycleFixture):
             client.remove_terminal.assert_not_called()
 
         asyncio.run(exercise())
+
+    def test_owner_sends_compact_when_idle_and_survives_busy_compact_skip(self):
+        # Arrange
+        role_dir = self.write_foreman_role()
+        owner = self._build_owner()
+        started = owner.start(self.env, self._launch_payload(role_dir))
+        self.addCleanup(self.cleanup_owner_and_target, owner)
+        self.assertEqual(started['foreman'], 'ready')
+
+        # Act 1: ask Foreman to emit compact_needed while idle, via fake_hc send
+        tid = started['target']['terminal_id']
+        client = HerdrClient(self.workspace, session=self.session, env=self.env)
+        client.send_text_sync(validate_herdr_target(started['target']), 'EMIT_COMPACT_IDLE')
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            inputs = [r['text'] for r in self.pi_records() if r.get('kind') == 'input']
+            if '/compact' in inputs:
+                break
+            time.sleep(0.05)
+
+        # Assert 1: owner daemon sent /compact with if='idle'
+        inputs = [r['text'] for r in self.pi_records() if r.get('kind') == 'input']
+        self.assertIn('/compact', inputs)
+        send_reqs = [
+            r['params'] for r in self.control.requests()
+            if r['method'] == 'terminal.send' and r['params'].get('text') == '/compact'
+        ]
+        self.assertTrue(send_reqs)
+        self.assertEqual(send_reqs[0].get('if'), 'idle')
+
+        # Act 2: mark working, confirm observed, then emit compact_needed -> wait for observed RPC
+        count_before = inputs.count('/compact')
+        rpcs_before = len(send_reqs)
+        target_obj = validate_herdr_target(started['target'])
+        client.send_text_sync(target_obj, 'SET_WORKING')
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            info = client.get_terminal_sync(tid)
+            if (info.get('status') or {}).get('state') == 'working':
+                break
+            time.sleep(0.02)
+        client.send_text_sync(target_obj, 'EMIT_COMPACT_BUSY')
+        deadline = time.monotonic() + 5.0
+        compact_rpcs_after: list[dict] = []
+        while time.monotonic() < deadline:
+            compact_rpcs_after = [
+                r['params'] for r in self.control.requests()
+                if r['method'] == 'terminal.send' and r['params'].get('text') == '/compact'
+            ]
+            if len(compact_rpcs_after) > rpcs_before:
+                break
+            time.sleep(0.05)
+
+        # Assert 2: second RPC with if='idle' was attempted & skipped without warning or input
+        self.assertEqual(len(compact_rpcs_after), rpcs_before + 1)
+        self.assertEqual(compact_rpcs_after[-1].get('if'), 'idle')
+        status = owner.status()
+        self.assertEqual(status['foreman'], 'ready')
+        self.assertNotIn('warning', status)
+        inputs_after = [r['text'] for r in self.pi_records() if r.get('kind') == 'input']
+        self.assertEqual(inputs_after.count('/compact'), count_before)
+
+    def test_owner_startup_batch_preserves_compact_and_relay_preempts_delayed_compact(self):
+        # Arrange: exercises ready+compact_needed in one batch and preemption by watcher relay.
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        from forgetful_factory.agents.adapters.herdr.owner import HerdrOwnerDaemon
+        from forgetful_factory.agents.adapters.herdr.supervision import EventLogTailer
+
+        async def exercise() -> tuple[bool, list[str], bool]:
+            daemon = HerdrOwnerDaemon(self.workspace, sys.executable, self.root)
+            events_path = self.root / 'batch-events.jsonl'
+            events_path.write_text(
+                json.dumps({'kind': 'ready', 'session_id': 's1'}) + '\n'
+                + json.dumps({'kind': 'compact_needed', 'tokens': 310000}) + '\n',
+                encoding='utf-8',
+            )
+            fd = os.open(events_path, os.O_RDONLY)
+            try:
+                daemon._tailer = EventLogTailer(fd)
+                became_ready = daemon._poll_owner_ready_event()
+            finally:
+                daemon._tailer.close()
+                daemon._tailer = None
+            pending_after_batch = daemon._pending_compact
+
+            # Simulate a slow compaction send that must be preempted immediately by _relay_request.
+            daemon.state['foreman'] = 'ready'
+            daemon.target = validate_herdr_target({
+                'session': self.session, 'core_id': 'c1', 'server_pid': os.getpid(),
+                'terminal_id': 't1', 'created_ms': 1000, 'terminal_pid': os.getpid(),
+            })
+            delivered: list[str] = []
+
+            async def fake_send(_target, text):
+                delivered.append(text)
+
+            stub_send = type('StubSend', (), {'send_text': AsyncMock(side_effect=fake_send)})
+            daemon.send_client = stub_send()
+            started_compact = asyncio.Event()
+
+            async def slow_compact() -> None:
+                async with daemon.delivery:
+                    started_compact.set()
+                    await asyncio.sleep(30.0)
+
+            compact_task = asyncio.create_task(slow_compact())
+            daemon._compact_task = compact_task
+            await started_compact.wait()
+            await asyncio.wait_for(
+                daemon._relay_request({'operation': 'send', 'text': 'watcher alert'}),
+                timeout=2.0,
+            )
+            preempted = compact_task.cancelled() and daemon._compact_task is None
+            return became_ready and pending_after_batch, delivered, preempted
+
+        batch_ok, delivered, cancelled = asyncio.run(exercise())
+        self.assertTrue(batch_ok)
+        self.assertTrue(cancelled)
+        self.assertEqual(delivered, ['watcher alert'])
 
 
 class HerdrAgentTeamContractTests(AgentTeamContract, unittest.TestCase):

@@ -20,8 +20,24 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from forgetful_factory.agents.adapters.herdr.agy_compaction import (
+    ENV_AUTO_COMPACT_TOKENS,
+    ENV_COMPACT_META,
+    ENV_COMPACT_SIGNAL,
+    ENV_COMPACT_STATE,
+    AgyPtyCompactionState,
+    check_compact_output,
+    consume_stdin_for_compact,
+    finish_compacting,
+    maybe_signal_compaction,
+    maybe_trigger_child_compact,
+    parse_compact_deadline_env,
+    poll_compact_completion,
+    start_compacting,
+)
 from forgetful_factory.agents.adapters.pi.native_home import saved_pi_home
 from forgetful_factory.agents.adapters.pi.selected_skills import selected_skill_files
+from forgetful_factory.agents.model import CompactionSettings, validate_compaction
 from forgetful_factory.shared.errors import FactoryError
 from forgetful_factory.shared.resource_files import check_real_path
 from forgetful_factory.shared.validation import nonblank
@@ -47,6 +63,10 @@ _ENV_DEFAULT_MODEL = 'FACTORY_DEFAULT_MODEL'
 _ENV_DEFAULT_EFFORT = 'FACTORY_DEFAULT_EFFORT'
 _ENV_HC_TERMINAL_ID = 'HC_TERMINAL_ID'
 _ENV_OPENCODE_CFG = 'OPENCODE_CONFIG_CONTENT'
+_ENV_OPENCODE_BASE_CFG = 'FACTORY_OPENCODE_BASE_CONFIG'
+_ENV_CLAUDE_COMPACT_WINDOW = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
+_ENV_CLAUDE_BASE_WINDOW = 'FACTORY_CLAUDE_BASE_COMPACT_WINDOW'
+_CLAUDE_DISABLE_COMPACT_VARS = ('DISABLE_AUTO_COMPACT', 'DISABLE_COMPACT')
 _RES_INCLUDE_INSTRUCTIONS = 'include_instruction_files'
 _NATIVE_SESSION_KEY = 'native_session_id'
 _HC_CORE_KEY = 'hc_core_id'
@@ -61,7 +81,8 @@ _SUPPORTED_HARNESSES = frozenset({
     _HARNESS_PI, _HARNESS_CLAUDE, _HARNESS_CODEX, _HARNESS_OPENCODE, _HARNESS_ANTIGRAVITY,
 })
 _AGENT_KEYS = frozenset({
-    'name', 'description', 'agent_type', 'model', 'effort', 'cwd', 'resources', 'can_delegate',
+    'name', 'description', 'agent_type', 'model', 'effort', 'cwd',
+    'resources', 'can_delegate', 'compaction',
 })
 _PATH_RESOURCES = ('skills', 'extensions', 'plugins')
 _RESOURCE_FLAGS = (
@@ -176,10 +197,25 @@ function recordNativeSession(nativeId) {{
 
 
 _PI_EXTENSION_SOURCE = _js_hook_preamble('pi') + '''
+const AUTO_COMPACT_TOKENS = Number.parseInt(
+  process.env.FACTORY_AUTO_COMPACT_TOKENS || "", 10
+);
+
+function shouldAutoCompact(ctx) {
+  if (!Number.isFinite(AUTO_COMPACT_TOKENS) || AUTO_COMPACT_TOKENS <= 0) return false;
+  if (typeof ctx?.getContextUsage !== "function" || typeof ctx?.compact !== "function") {
+    return false;
+  }
+  const usage = ctx.getContextUsage();
+  return typeof usage?.tokens === "number" && usage.tokens >= AUTO_COMPACT_TOKENS;
+}
+
 export default function (pi) {
   let turnFailed = false;
+  let compacting = false;
   pi.on("session_start", (event, ctx) => {
     turnFailed = false;
+    compacting = false;
     const sid = ctx?.sessionManager?.getSessionId?.() ?? event?.session_id ?? null;
     recordNativeSession(sid);
     osc7501("idle");
@@ -199,7 +235,7 @@ export default function (pi) {
       emitEvent({ kind: "text", text: ame.content });
     }
   });
-  pi.on("agent_end", (event) => {
+  pi.on("agent_end", (event, ctx) => {
     let lastAssistant = null;
     for (const message of event?.messages || []) {
       if (message?.role === "assistant") lastAssistant = message;
@@ -214,10 +250,31 @@ export default function (pi) {
       osc7501("error", { msg: reason });
       return;
     }
-    osc7501("idle");
+    if (!shouldAutoCompact(ctx)) {
+      osc7501("idle");
+    }
   });
-  pi.on("agent_settled", () => {
-    if (!turnFailed) osc7501("idle");
+  pi.on("agent_settled", (event, ctx) => {
+    if (turnFailed || compacting) return;
+    if (event?.aborted) {
+      osc7501("idle");
+      return;
+    }
+    if (shouldAutoCompact(ctx)) {
+      compacting = true;
+      osc7501("working", { title: "compact" });
+      const finish = () => {
+        compacting = false;
+        osc7501("idle");
+      };
+      try {
+        ctx.compact({ onComplete: finish, onError: finish });
+      } catch {
+        finish();
+      }
+      return;
+    }
+    osc7501("idle");
   });
 }
 '''
@@ -301,6 +358,7 @@ class RoleDefinition:
     skill_sources: tuple[str, ...]
     skill_files: tuple[Path, ...]
     agents_md: Path | None
+    compaction: CompactionSettings = CompactionSettings()
 
 
 def _encode_b64(text: str) -> str:
@@ -606,6 +664,13 @@ def _load_role_dir(
     if type(can_delegate) is not bool:
         raise FactoryError('agent.can_delegate must be a boolean.')
     resources = _validate_resources(raw.get('resources'))
+    try:
+        compaction = (
+            validate_compaction(raw['compaction'])
+            if 'compaction' in raw else CompactionSettings()
+        )
+    except ValueError as error:
+        raise FactoryError(f'Invalid agent definition {agent_file}: {error}') from error
     explicit_harness = raw.get('agent_type')
     default_harness = environment.get(_ENV_DEFAULT_HARNESS) or None
     default_model = environment.get(_ENV_DEFAULT_MODEL) or None
@@ -638,6 +703,7 @@ def _load_role_dir(
         skill_sources=skill_sources,
         skill_files=skill_files,
         agents_md=agents_md.absolute() if has_md else None,
+        compaction=compaction,
     )
 
 
@@ -655,14 +721,17 @@ def discover_roles(
         if not (entry / _AGENTS_MD).is_file() and not (entry / _AGENT_JSON).is_file():
             continue
         role = _load_role_dir(entry, environment=environment, require_model=False)
-        roles.append({
+        item: dict[str, object] = {
             'name': role.name,
             'description': role.description,
             'agent_type': role.agent_type,
             'model': role.model,
             'effort': role.effort,
             'directory': str(role.directory),
-        })
+        }
+        if role.compaction.max_tokens is not None:
+            item['compaction'] = {'max_tokens': role.compaction.max_tokens}
+        roles.append(item)
     return sorted(roles, key=lambda item: (item['name'], item['directory']))
 
 
@@ -1070,6 +1139,30 @@ def _apply_root_defaults(env: dict[str, str], role: RoleDefinition) -> None:
         env.pop(_ENV_DEFAULT_EFFORT, None)
 
 
+def _restore_saved_env(env: dict[str, str], base_key: str, target_key: str) -> None:
+    raw = env.pop(base_key, None)
+    if raw is None:
+        return
+    try:
+        saved = json.loads(raw)
+    except ValueError:
+        env.pop(target_key, None)
+        return
+    if isinstance(saved, dict) and saved.get('present') and isinstance(saved.get('value'), str):
+        env[target_key] = saved['value']
+    else:
+        env.pop(target_key, None)
+
+
+def _snapshot_env_baseline(env: dict[str, str], base_key: str, target_key: str) -> None:
+    if base_key in env:
+        return
+    env[base_key] = json.dumps({
+        'present': target_key in env,
+        'value': env.get(target_key),
+    })
+
+
 def _scoped_environment(
     base_env: Mapping[str, str],
     *,
@@ -1105,6 +1198,14 @@ def _scoped_environment(
         env['FACTORY_HERDR_OSC_TARGET'] = osc_target
     if session_file:
         env['FACTORY_HERDR_SESSION_FILE'] = session_file
+    env.pop(ENV_AUTO_COMPACT_TOKENS, None)
+    env.pop(ENV_COMPACT_SIGNAL, None)
+    env.pop(ENV_COMPACT_STATE, None)
+    env.pop(ENV_COMPACT_META, None)
+    _restore_saved_env(env, _ENV_CLAUDE_BASE_WINDOW, _ENV_CLAUDE_COMPACT_WINDOW)
+    _restore_saved_env(env, _ENV_OPENCODE_BASE_CFG, _ENV_OPENCODE_CFG)
+    if role.compaction.max_tokens is not None:
+        env[ENV_AUTO_COMPACT_TOKENS] = str(role.compaction.max_tokens)
     return env
 
 
@@ -1202,17 +1303,32 @@ def _build_pi_command(
     return command
 
 
+def _apply_claude_compaction(role: RoleDefinition, env: dict[str, str]) -> None:
+    if role.compaction.max_tokens is None:
+        return
+    for var in _CLAUDE_DISABLE_COMPACT_VARS:
+        raw = env.get(var, '').strip().lower()
+        if raw not in ('', '0', 'false'):
+            raise FactoryError(
+                f'Claude Code compaction.max_tokens conflicts with {var}={env[var]!r} '
+                'in the environment.'
+            )
+    _snapshot_env_baseline(env, _ENV_CLAUDE_BASE_WINDOW, _ENV_CLAUDE_COMPACT_WINDOW)
+    env[_ENV_CLAUDE_COMPACT_WINDOW] = str(role.compaction.max_tokens)
+
+
 def _build_claude_command(
     role: RoleDefinition,
     launch_cwd: Path,
     hook_dir: Path,
-    _env: dict[str, str],
+    env: dict[str, str],
     *,
     auto_approve: bool,
     native_session_id: str,
     is_resume: bool,
     prompt: str | None,
 ) -> list[str]:
+    _apply_claude_compaction(role, env)
     hook_cmd = shlex.join([
         sys.executable, '-P', '-m', _LAUNCHER_MODULE,
         '--internal-hook', 'claude',
@@ -1287,6 +1403,10 @@ def _build_codex_command(
         command.extend(['--model', role.model])
     if role.effort:
         command.extend(['-c', 'model_reasoning_effort=' + json.dumps(role.effort)])
+    if role.compaction.max_tokens is not None:
+        command.extend([
+            '-c', 'model_auto_compact_token_limit=' + json.dumps(role.compaction.max_tokens),
+        ])
     if auto_approve:
         command.append('--dangerously-bypass-approvals-and-sandbox')
     guidance = _role_guidance_text(role, launch_cwd)
@@ -1295,6 +1415,38 @@ def _build_codex_command(
     if prompt is not None:
         command.extend(['--', prompt])
     return command
+
+
+def _apply_opencode_compaction(config: dict, role: RoleDefinition) -> None:
+    max_tokens = role.compaction.max_tokens
+    if max_tokens is None:
+        return
+    if not role.model or '/' not in role.model:
+        raise FactoryError(
+            f'OpenCode compaction.max_tokens requires a provider/model selector '
+            f'(got {role.model!r}).'
+        )
+    provider_id, _, raw_model_id = role.model.partition('/')
+    base_model_id = raw_model_id.split('#', 1)[0].strip()
+    if not provider_id.strip() or not base_model_id:
+        raise FactoryError(
+            f'OpenCode compaction.max_tokens requires a provider/model selector '
+            f'(got {role.model!r}).'
+        )
+    compaction_cfg = dict(config.get('compaction') or {})
+    compaction_cfg['auto'] = True
+    config['compaction'] = compaction_cfg
+    providers = dict(config.get('providers') or {})
+    provider_cfg = dict(providers.get(provider_id) or {})
+    models_cfg = dict(provider_cfg.get('models') or {})
+    model_cfg = dict(models_cfg.get(base_model_id) or {})
+    limit_cfg = dict(model_cfg.get('limit') or {})
+    limit_cfg['input'] = max_tokens
+    model_cfg['limit'] = limit_cfg
+    models_cfg[base_model_id] = model_cfg
+    provider_cfg['models'] = models_cfg
+    providers[provider_id] = provider_cfg
+    config['providers'] = providers
 
 
 def _prepare_opencode_config(
@@ -1333,6 +1485,7 @@ def _prepare_opencode_config(
                 instructions.append(str(append_system.absolute()))
     if instructions:
         config['instructions'] = instructions
+    _apply_opencode_compaction(config, role)
     return json.dumps(config)
 
 
@@ -1351,9 +1504,13 @@ def _build_opencode_command(
     plugin = hook_dir / 'opencode-events.mjs'
     plugin.write_text(_OPENCODE_PLUGIN_SOURCE, encoding='utf-8')
     os.chmod(plugin, 0o600)
+    _snapshot_env_baseline(env, _ENV_OPENCODE_BASE_CFG, _ENV_OPENCODE_CFG)
     env[_ENV_OPENCODE_CFG] = _prepare_opencode_config(role, launch_cwd, plugin, env)
 
-    command = [_HARNESS_OPENCODE, '--session', native_session_id]
+    command = [_HARNESS_OPENCODE]
+    if role.compaction.max_tokens is not None:
+        command.append('--standalone')
+    command.extend(['--session', native_session_id])
     if role.model:
         command.extend(['--model', role.model])
     if auto_approve:
@@ -1386,13 +1543,16 @@ def _build_antigravity_command(
     role: RoleDefinition,
     launch_cwd: Path,
     hook_dir: Path,
-    _env: dict[str, str],
+    env: dict[str, str],
     *,
     auto_approve: bool,
     native_session_id: str,
     is_resume: bool,
     prompt: str | None,
 ) -> list[str]:
+    env[ENV_COMPACT_META] = str(hook_dir / 'compact-meta.json')
+    if role.compaction.max_tokens is not None:
+        env[ENV_COMPACT_STATE] = str(hook_dir / 'compact-state.json')
     hook_cmd = shlex.join([
         sys.executable, '-P', '-m', _LAUNCHER_MODULE,
         '--internal-hook', _HARNESS_ANTIGRAVITY,
@@ -1562,7 +1722,12 @@ def _open_agy_pty(
     return process, master, stdin_fd, stdout_fd
 
 
-def _read_pty_master(master: int, stdout_fd: int) -> bool:
+def _read_pty_master(
+    master: int,
+    stdout_fd: int,
+    state: AgyPtyCompactionState,
+    emit_idle: Callable[[], None],
+) -> bool:
     try:
         data = os.read(master, 65536)
     except BlockingIOError:
@@ -1572,19 +1737,33 @@ def _read_pty_master(master: int, stdout_fd: int) -> bool:
     if not data:
         return False
     _write_all(stdout_fd, data)
+    check_compact_output(data, state, emit_idle)
     return True
 
 
 def _read_pty_stdin(
     stdin_fd: int,
     pending_to_master: bytearray,
-    osc_target: str | None,
+    state: AgyPtyCompactionState,
+    emit_working: Callable[[str | None], None],
 ) -> bool:
     data = os.read(stdin_fd, 65536)
     if not data:
         return False
-    if b'\r' in data or b'\n' in data:
-        _emit_osc7501(format_osc7501(_STATE_WORKING, app=_HARNESS_ANTIGRAVITY), osc_target)
+    state.last_stdin_at = time.monotonic()
+    submitted, is_bare_compact = consume_stdin_for_compact(data, state)
+    if submitted:
+        if state.compact_signal is not None:
+            with contextlib.suppress(OSError):
+                state.compact_signal.unlink()
+            state.signal_seen_at = None
+        if is_bare_compact:
+            start_compacting(state, emit_working)
+        else:
+            state.last_submit_wall = time.time()
+            state.compacting = False
+            state.compact_tail = ''
+            emit_working(None)
     pending_to_master.extend(data)
     return True
 
@@ -1630,7 +1809,9 @@ def _pump_agy_pty_step(
     pending_to_master: bytearray,
     *,
     stdin_open: bool,
-    osc_target: str | None,
+    state: AgyPtyCompactionState,
+    emit_working: Callable[[str | None], None],
+    emit_idle: Callable[[], None],
     wait_step: float,
 ) -> tuple[bool, bool]:
     read_fds = [master]
@@ -1638,11 +1819,13 @@ def _pump_agy_pty_step(
         read_fds.append(stdin_fd)
     write_fds = [master] if pending_to_master else []
     readable, writable, _ = select.select(read_fds, write_fds, [], wait_step)
-    if master in readable and not _read_pty_master(master, stdout_fd):
+    if master in readable and not _read_pty_master(master, stdout_fd, state, emit_idle):
         return False, stdin_open
     if stdin_fd in readable:
-        stdin_open = _read_pty_stdin(stdin_fd, pending_to_master, osc_target)
-    if master in writable and pending_to_master:
+        stdin_open = _read_pty_stdin(stdin_fd, pending_to_master, state, emit_working)
+    maybe_trigger_child_compact(pending_to_master, state, emit_working)
+    poll_compact_completion(state, emit_idle)
+    if (master in writable or pending_to_master) and pending_to_master:
         _write_pty_master(master, pending_to_master)
     return True, stdin_open
 
@@ -1652,7 +1835,7 @@ def _pump_agy_pty(
     master: int,
     stdin_fd: int,
     stdout_fd: int,
-    osc_target: str | None,
+    state: AgyPtyCompactionState,
     on_ready: Callable[[], None] | None,
 ) -> tuple[int, bool]:
     stdin_open = True
@@ -1660,6 +1843,19 @@ def _pump_agy_pty(
     ready_fired = False
     ready_deadline = time.monotonic() + 0.1 if on_ready is not None else 0.0
     wait_step = 0.02 if on_ready is not None else 0.1
+
+    def _emit_working(title: str | None) -> None:
+        _emit_osc7501(
+            format_osc7501(_STATE_WORKING, app=_HARNESS_ANTIGRAVITY, title=title),
+            state.osc_target,
+        )
+
+    def _emit_idle() -> None:
+        _emit_osc7501(
+            format_osc7501(_STATE_IDLE, app=_HARNESS_ANTIGRAVITY),
+            state.osc_target,
+        )
+
     while True:
         keep_going, stdin_open = _pump_agy_pty_step(
             master,
@@ -1667,7 +1863,9 @@ def _pump_agy_pty(
             stdout_fd,
             pending_to_master,
             stdin_open=stdin_open,
-            osc_target=osc_target,
+            state=state,
+            emit_working=_emit_working,
+            emit_idle=_emit_idle,
             wait_step=0.1 if ready_fired else wait_step,
         )
         if not keep_going:
@@ -1675,6 +1873,8 @@ def _pump_agy_pty(
         ready_fired = _maybe_fire_pty_ready(on_ready, ready_fired, ready_deadline, process)
         if _should_stop_pty(process, pending_to_master, master):
             break
+    if state.compacting:
+        finish_compacting(state, _emit_idle)
     return process.wait(), ready_fired
 
 
@@ -1686,12 +1886,20 @@ def _run_agy_pty(
     osc_target: str | None,
     *,
     on_ready: Callable[[], None] | None = None,
+    compact_signal: Path | None = None,
+    compact_meta: Path | None = None,
 ) -> int:
     import termios
     import tty
 
     process, master, stdin_fd, stdout_fd = _open_agy_pty(command, cwd, env, role_name)
     saved_tty = termios.tcgetattr(stdin_fd)
+    pty_state = AgyPtyCompactionState(
+        osc_target=osc_target,
+        compact_signal=compact_signal,
+        compact_meta=compact_meta,
+        compact_deadline_seconds=parse_compact_deadline_env(),
+    )
 
     def _on_winch(_signum, _frame):
         _copy_winsize(stdin_fd, master)
@@ -1705,9 +1913,9 @@ def _run_agy_pty(
     os.set_blocking(master, False)
     ready_fired = False
     try:
-        tty.setraw(stdin_fd)
+        tty.setraw(stdin_fd, termios.TCSADRAIN)
         code, ready_fired = _pump_agy_pty(
-            process, master, stdin_fd, stdout_fd, osc_target, on_ready,
+            process, master, stdin_fd, stdout_fd, pty_state, on_ready,
         )
     finally:
         signal.signal(signal.SIGWINCH, prev_winch)
@@ -2033,8 +2241,23 @@ def _execute_role_command(
             prompt=prompt,
         )
         if role.agent_type == _HARNESS_ANTIGRAVITY and sys.stdin.isatty() and sys.stdout.isatty():
+            has_compact = role.compaction.max_tokens is not None
+            compact_signal = (
+                hook_dir / 'compact-signal.json'
+                if has_compact and events_path is None else None
+            )
+            if compact_signal is not None:
+                child_env[ENV_COMPACT_SIGNAL] = str(compact_signal)
+            compact_meta = hook_dir / 'compact-meta.json'
             returncode = _run_agy_pty(
-                command, launch_cwd, child_env, role.name, osc_target, on_ready=on_ready,
+                command,
+                launch_cwd,
+                child_env,
+                role.name,
+                osc_target,
+                on_ready=on_ready,
+                compact_signal=compact_signal,
+                compact_meta=compact_meta,
             )
         else:
             returncode = _run_subprocess(
@@ -2375,6 +2598,7 @@ def _handle_antigravity_hook(
         )
         if isinstance(text, str) and text:
             _append_event(events_file, {'kind': 'text', 'text': text})
+        maybe_signal_compaction(payload, conv_id, events_file, _append_event)
         return '{"decision": "allow"}'
     return '{}'
 

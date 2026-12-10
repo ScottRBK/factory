@@ -435,6 +435,66 @@ class AgentDefinitionLaunchTests(WatchFixture):
         # Assert
         self.assertEqual(code, 130, errors)
         self.assertEqual(self.events()[0]['cwd'], str(original.parent))
-        self.assertEqual(self.events()[0]['resources']['skills'], [str(original.parent / 'skills')])
+        self.assertEqual(
+            self.events()[0]['resources']['skills'], [str(original.parent / 'skills')],
+        )
         self.assertEqual(definition.read_bytes(), before)
         self.assertFalse(original.exists())
+
+    def test_compaction_settings_rejected_on_tmux_and_validated_on_herdr(self):
+        # Arrange: tmux bundled AgentShell roster rejects compaction; herdr validates it strictly.
+        from forgetful_factory.agents.adapters.pi.agent_definitions import (
+            foreman_launch,
+            read_definition,
+        )
+        from forgetful_factory.shared.errors import FactoryError
+
+        definition = self.workspace / '.factory/agents/foreman/agent.json'
+        original = definition.read_text()
+
+        # Act / Assert 1: tmux launch refuses compaction before Pi/AgentShell sees it.
+        document = json.loads(original)
+        document['agent']['compaction'] = {'max_tokens': 300000}
+        definition.write_text(json.dumps(document))
+        before = definition.read_bytes()
+        process = self.start('--new-only')
+        _, errors = process.communicate(timeout=5)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn('herdr', errors)
+        self.assertNotIn('Traceback', errors)
+        self.assertEqual(self.events(), [])
+        self.assertEqual(definition.read_bytes(), before)
+
+        # Act / Assert 2: herdr definition validation rejects invalid compaction values.
+        invalid_cases = (
+            None,
+            300000,
+            [],
+            {'extra': 1},
+            {'max_tokens': 0},
+            {'max_tokens': -10},
+            {'max_tokens': True},
+            {'max_tokens': '300000'},
+            {'max_tokens': 300.5},
+            {'max_tokens': None},
+            {'max_tokens': 9_007_199_254_740_992},
+        )
+        for bad in invalid_cases:
+            with self.subTest(compaction=bad):
+                document = json.loads(original)
+                document['agent']['compaction'] = bad
+                definition.write_text(json.dumps(document))
+                with self.assertRaisesRegex(FactoryError, 'compaction'):
+                    read_definition(definition, runtime_kind='herdr')
+
+        # Act / Assert 3: herdr accepts valid compaction objects and foreman_launch succeeds.
+        for good in ({}, {'max_tokens': 300000}):
+            with self.subTest(compaction=good):
+                document = json.loads(original)
+                document['agent']['compaction'] = good
+                document['roster'] = {'enabled': False, 'roles': []}
+                definition.write_text(json.dumps(document))
+                loaded = read_definition(definition, runtime_kind='herdr')
+                self.assertEqual(loaded['agent']['compaction'], good)
+                launched = foreman_launch(definition, runtime_kind='herdr')
+                self.assertEqual(launched['agent_type'], 'pi')

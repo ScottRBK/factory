@@ -41,8 +41,32 @@ On `herdr`, `.factory/agents/<name>/` folders are discovered live via
 `.factory/agents/<name>/AGENTS.md` and `skills/`, add an optional `agent.json` to override
 `agent_type` / `model` / `effort`, and note in Foreman or Feature Owner `AGENTS.md` when to use it.
 See the [Herdr runtime ADR](adrs/herdr-runtime.md),
-[role harnesses ADR](adrs/herdr-role-harnesses.md), and
-[Foreman harnesses ADR](adrs/herdr-foreman-harnesses.md).
+[role harnesses ADR](adrs/herdr-role-harnesses.md),
+[Foreman harnesses ADR](adrs/herdr-foreman-harnesses.md), and
+[per-agent compaction ADR](adrs/agent-compaction.md).
+
+### Per-agent compaction (`herdr`)
+
+Any `.factory/agents/<role>/agent.json` on `herdr` can set an optional token threshold to compact
+earlier than the model's full context window (for example, compacting a 1M-context Foreman at
+300,000 tokens):
+
+```json
+{
+  "compaction": {
+    "max_tokens": 300000
+  }
+}
+```
+
+Put `"compaction"` inside `"agent"` when using the generated `{"agent": {...}, "roster": {...}}`
+format, or at the top level of a flat `herdr` `agent.json`. Omit it to keep the harness default.
+`compaction` is supported on `herdr` only (rejected on `tmux`). All five `herdr` harnesses
+(`codex`, `claude_code`, `opencode` natively mid-turn; `pi` between settled turns; `antigravity`
+best-effort between turns while idle) honor `compaction.max_tokens` for both Foreman and child
+roles, without leaking limits from parent to child roles. Child edits apply on the next `hc run`;
+Foreman edits apply after a Foreman restart. See
+[per-agent compaction](adrs/agent-compaction.md) for per-harness trigger timing and limits.
 
 To export the optional `herdr-app` Forgetful Plans & Fleet panel mod to an explicit folder (never
 written automatically to `~/.config/herdr-app`):

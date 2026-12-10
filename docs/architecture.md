@@ -224,9 +224,15 @@ import or call graph.
   native MCP and home `SYSTEM.md` (`agent.json` policy, not a sandbox). On `herdr`, starter roles
   disable child `roster` lists, omit `agentshell.ts` and `pi-forgetful`, and accept `pi`,
   `claude_code`, `codex`, `opencode` or `antigravity` across Foreman, Feature Owner, Research,
-  Implementation and Review. Claude Foreman packages `CLAUDE.md` (`@AGENTS.md` + `@APPEND_SYSTEM.md`)
-  and a local `.claude-plugin/plugin.json` bundle; Codex, OpenCode and Antigravity load `AGENTS.md`,
-  `APPEND_SYSTEM.md` and skills via `.factory/runtime/herdr/launch-role` (`HerdrRoleLauncher`).
+  Implementation and Review. Claude Foreman packages `CLAUDE.md`
+  (`@AGENTS.md` + `@APPEND_SYSTEM.md`) and a local `.claude-plugin/plugin.json` bundle; Codex,
+  OpenCode and Antigravity load `AGENTS.md`, `APPEND_SYSTEM.md` and skills via
+  `.factory/runtime/herdr/launch-role` (`HerdrRoleLauncher`). Any `herdr` role `agent.json` can
+  also set optional `compaction: {"max_tokens": <int>}` (rejected on `tmux`), enforced per harness
+  across Foreman and child roles (Codex `-c`, Claude Code env, OpenCode `--standalone` +
+  `limit.input`, Pi extension `agent_settled` `ctx.compact()`, and Antigravity `Stop` hook +
+  best-effort idle `/compact` via Foreman supervisors or `_run_agy_pty` with OSC 7501 idle
+  recovery; [per-agent compaction](adrs/agent-compaction.md)).
 - Managed memory on `tmux` reads preferences beside `FACTORY_FOREMAN_AGENT_FILE` with fixed-project
   REST URLs and optional `token_env` ([memory ADR](adrs/foreman-memory.md)). On `herdr`, Foreman
   and Feature Owner use the CLI-backed `forgetful-memory` skill with `--local` / `--server` parity.
@@ -305,6 +311,9 @@ The [development-checks ADR](adrs/development-checks.md) explains enforced impor
 - [Foreman harnesses](adrs/herdr-foreman-harnesses.md): provider-neutral `AgentTeam`, `pi` arch
   guard, multi-harness Foreman (`pi`, `claude_code`, `codex`, `opencode`, `antigravity`), and
   zero-Pi setup (Stage 4).
+- [Per-agent context compaction](adrs/agent-compaction.md): optional `compaction.max_tokens` in
+  `.factory/agents/<role>/agent.json` across all five `herdr` harnesses for Foreman and child
+  roles, with Antigravity idle `/compact` delivery and OSC 7501 idle recovery.
 ## Source navigation
 
 Paths below are relative to `src/forgetful_factory/`:
@@ -326,16 +335,17 @@ Paths below are relative to `src/forgetful_factory/`:
   (`plan_store.py`, `setup.py`, `connection.py`, `install.py`, `authentication.py`);
   `workspace/ports.py`, `workspace/adapters/git/` (`repositories.py`, `worktrees.py`).
 - Agents, runtime & channels: `agents/ports.py` (`ForemanTerminal` 9, `PersistentForeman` 22,
-  `AgentTeam` 38); `agents/model.py` (`InitialAgentChoices` 17, `FOREMAN_HARNESSES` 56,
-  `validate_initial_agents` 199). Pi/definitions: `agents/adapters/pi/` (`agent_team.py` 53,
-  `agent_definitions.py` (`read_definition` 87, `foreman_launch` 144,
-  `configured_workspace_harnesses` 213), `coordinator_profiles.py` line 48, `worker_profiles.py`,
-  `role_resources.py`, `runtime_install.py`). `tmux`/AgentShell: `agents/adapters/agentshell/`
-  (`controller.py`, `owner.py`, `owner_client.py`, `terminal.py`, `borrowed_terminal.py`,
-  `tmux_host.py`). `herdr`: `agents/adapters/herdr/` (`client.py` (`HerdrClient` 221),
-  `terminal.py` (line 40), `owner.py` (`HerdrForemanOwner` 143, `HerdrOwnerDaemon` 179),
-  `launcher.py` (`launch_role` 2134), `cli_install.py` (`HarnessCliInstall` 29),
-  `model_catalog.py`, `supervision.py`).
+  `AgentTeam` 38); `agents/model.py` (`CompactionSettings` 11, `validate_compaction` 17,
+  `InitialAgentChoices` 43, `FOREMAN_HARNESSES` 82, `validate_initial_agents` 225).
+  Pi/definitions: `agents/adapters/pi/` (`agent_team.py` 53, `agent_definitions.py`
+  (`read_definition` 100, `foreman_launch` 157, `configured_workspace_harnesses` 226),
+  `coordinator_profiles.py` line 48, `worker_profiles.py`, `role_resources.py`,
+  `runtime_install.py`). `tmux`/AgentShell: `agents/adapters/agentshell/` (`controller.py`,
+  `owner.py`, `owner_client.py`, `terminal.py`, `borrowed_terminal.py`, `tmux_host.py`).
+  `herdr`: `agents/adapters/herdr/` (`client.py` (`HerdrClient` 221), `terminal.py` (line 42),
+  `owner.py` (`HerdrForemanOwner` 143, `HerdrOwnerDaemon` 179), `launcher.py` (`launch_role` 2357),
+  `agy_compaction.py` (`AgyPtyCompactionState` 39, `maybe_signal_compaction` 229),
+  `cli_install.py` (`HarnessCliInstall` 29), `model_catalog.py`, `supervision.py`).
   Runtime & channels: `runtime/ports.py`, `runtime/model.py` (`RuntimeSettings` line 11),
   `runtime/adapters/` (`tmux.py`, `herdr.py` (`HerdrHost` 22, `HerdrInstall` 69));
   `channels/ports.py`, `channels/adapters/` (`terminal.py`, `discord/link.py`, `discord/relay.py`).
@@ -356,8 +366,8 @@ Paths below are relative to `src/forgetful_factory/`:
 ## Using the detailed map
 The generated [Mycelium map](assets/mycelium_class_diagram.md) is supporting detail. Do not load
 it in full by default. Mycelium 0.5.0 refreshed the current source map with `--detail full`;
-tests are excluded with `--tests exclude --test-path tests` (175 boxes, 7286 test calls removed,
-151 type relationships removed). The refresh ran the cached 0.5.0 exporter offline without
+tests are excluded with `--tests exclude --test-path tests` (178 boxes, 7385 test calls removed,
+152 type relationships removed). The refresh ran the cached 0.5.0 exporter offline without
 installs, and repeat export matches byte-for-byte. Bundled archives are not expanded.
 
 - Find declarations in the source index, reading that index in chunks if needed.

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import select
 import sys
 import time
@@ -35,6 +36,7 @@ from forgetful_factory.shared.errors import FactoryError
 from forgetful_factory.shared.watch_stop import check_watch_stop
 
 _EXITED_STOPPED_MSG = 'Foreman terminal exited; watcher stopped.'
+_COMPACT_SEND_TIMEOUT = 2.0
 
 
 class HerdrForemanTerminal:
@@ -72,6 +74,7 @@ class HerdrForemanTerminal:
         self.events_path: Path | None = None
         self._tailer: EventLogTailer | None = None
         self._received: list[ForemanReply] = []
+        self._pending_compact = False
         self._startup_cleanup_error: FactoryError | None = None
         self._identity_uncertain = False
 
@@ -97,9 +100,12 @@ class HerdrForemanTerminal:
             print(f'Warning: {message}', file=sys.stderr, flush=True)
 
     def _consume_event(self, record: dict) -> None:
+        kind = record.get('kind')
+        if kind == 'compact_needed':
+            self._pending_compact = True
+            return
         if not self.replies:
             return
-        kind = record.get('kind')
         if kind == 'text':
             text = record.get('text')
             if isinstance(text, str) and text:
@@ -108,6 +114,16 @@ class HerdrForemanTerminal:
             err = record.get('error')
             message = err if isinstance(err, str) and err else 'The turn failed.'
             self._received.append(ForemanReply('', message))
+
+    def _maybe_send_compact(self) -> None:
+        if not self._pending_compact or self.target is None or pidfd_exited(self.pidfd):
+            return
+        self._pending_compact = False
+        timeout = min(_COMPACT_SEND_TIMEOUT, self.deadlines.controller_send)
+        with contextlib.suppress(HerdrError, FactoryError, OSError):
+            self._client(request_timeout=timeout).send_text_sync(
+                self.target, '/compact', if_status='idle',
+            )
 
     def _poll_until_ready(self) -> bool:
         if self._tailer is None:
@@ -126,10 +142,12 @@ class HerdrForemanTerminal:
             return
         for record in self._tailer.poll():
             self._consume_event(record)
+        self._maybe_send_compact()
 
     def _cleanup_after_failed_start(self) -> str | None:
         target, self.target = self.target, None
         uncertain, self._identity_uncertain = self._identity_uncertain, False
+        self._pending_compact = False
         pidfd, self.pidfd = self.pidfd, None
         events_dir, self.events_dir = self.events_dir, None
         self.events_path = None
@@ -255,6 +273,7 @@ class HerdrForemanTerminal:
         check_watch_stop()
         self._startup_cleanup_error = None
         self._identity_uncertain = False
+        self._pending_compact = False
         events_dir, events_path, tailer = create_events_log(self.workspace, 'watch')
         self.events_dir = events_dir
         self.events_path = events_path
@@ -374,6 +393,7 @@ class HerdrForemanTerminal:
         startup_error, self._startup_cleanup_error = self._startup_cleanup_error, None
         target, self.target = self.target, None
         uncertain, self._identity_uncertain = self._identity_uncertain, False
+        self._pending_compact = False
         pidfd, self.pidfd = self.pidfd, None
         events_dir, self.events_dir = self.events_dir, None
         self.events_path = None

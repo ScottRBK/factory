@@ -34,7 +34,6 @@ from forgetful_factory.agents.adapters.herdr.supervision import (
     cleanup_terminal,
     close_pidfd,
     create_events_log,
-    drain_and_truncate_log,
     foreman_argv,
     pin_herdr_pidfd,
     remove_events_dir,
@@ -47,6 +46,7 @@ from forgetful_factory.shared.resource_files import replace_generated_json
 
 _OWNER_MODULE = 'forgetful_factory.agents.adapters.herdr.owner'
 _PIDFD_CONFIRM_GRACE = 1.5
+_COMPACT_SEND_TIMEOUT = 2.0
 
 
 def start_herdr_owner(
@@ -201,9 +201,12 @@ class HerdrOwnerDaemon:
         self.delivery_error: str | None = None
         self.spawned = None
         self._sending = False
+        self._pending_compact = False
+        self._compact_task: asyncio.Task[None] | None = None
 
         self.client: HerdrClient | None = None
         self.send_client: HerdrClient | None = None
+        self._session: str | None = None
         self.target: HerdrTarget | None = None
         self._pending_session_name: str | None = None
         self.pidfd: int | None = None
@@ -368,13 +371,50 @@ class HerdrOwnerDaemon:
             return
         await self._latch_unknown(f'Foreman identity or hc state uncertain: {error}')
 
+    def _consume_owner_events(self) -> None:
+        if self._tailer is None:
+            return
+        for record in self._tailer.poll():
+            if record.get('kind') == 'compact_needed':
+                self._pending_compact = True
+        if self._tailer.is_drained():
+            self._tailer.truncate()
+
+    async def _run_compact_send(self) -> None:
+        timeout = min(_COMPACT_SEND_TIMEOUT, self.deadlines.controller_send)
+        async with self.delivery:
+            if (self.state['foreman'] != 'ready' or self.delivery_error
+                    or self.target is None):
+                return
+            with contextlib.suppress(HerdrError, TimeoutError, OSError):
+                async with asyncio.timeout(timeout):
+                    async with HerdrClient(
+                        self.workspace,
+                        session=self._session,
+                        env=dict(os.environ),
+                        request_timeout=timeout,
+                    ) as compact_client:
+                        await compact_client.send_text(
+                            self.target, '/compact', if_status='idle',
+                        )
+
+    def _schedule_compact(self) -> None:
+        if (not self._pending_compact or self.state['foreman'] != 'ready'
+                or self.delivery_error or self.target is None or self.delivery.locked()):
+            return
+        if self._compact_task is not None and not self._compact_task.done():
+            return
+        self._pending_compact = False
+        self._compact_task = asyncio.create_task(self._run_compact_send())
+
     async def _verify_loop(self, target: HerdrTarget) -> None:
         while not self.stopped.is_set() and self.client is not None:
             await asyncio.sleep(1.0)
             if self.stopped.is_set():
                 return
             if self.ready.done():
-                drain_and_truncate_log(self._tailer)
+                self._consume_owner_events()
+                self._schedule_compact()
             try:
                 await self.client.verify_target(target)
             except HerdrError as error:
@@ -399,6 +439,10 @@ class HerdrOwnerDaemon:
             self.state['watcher'] = 'running'
             self.save()
             return
+        if self._compact_task is not None and not self._compact_task.done():
+            self._compact_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._compact_task
         async with self.delivery:
             if self.state['foreman'] != 'ready' or self.delivery_error or self.target is None:
                 raise FactoryError(self.delivery_error or 'Foreman is not ready.')
@@ -426,6 +470,8 @@ class HerdrOwnerDaemon:
                 raise FactoryError(self.delivery_error) from error
             finally:
                 self._sending = False
+        self._pending_compact = False
+        self._compact_task: asyncio.Task[None] | None = None
 
     async def relay(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         from forgetful_factory.agents.adapters.agentshell.owner import _watcher_request
@@ -573,6 +619,7 @@ class HerdrOwnerDaemon:
         if not isinstance(host_spec, dict):
             raise FactoryError('Invalid Herdr host specification.')
         session = host_spec.get('session')
+        self._session = session if isinstance(session, str) else None
         self.client = HerdrClient(
             self.workspace, session=session, env=dict(os.environ),
             request_timeout=self.deadlines.owner_ready,
@@ -646,15 +693,19 @@ class HerdrOwnerDaemon:
     def _poll_owner_ready_event(self) -> bool:
         if self._tailer is None:
             return False
+        became_ready = False
         for record in self._tailer.poll():
-            if record.get('kind') == 'ready':
+            kind = record.get('kind')
+            if kind == 'ready' and not became_ready and not self.ready.done():
                 self.state['foreman'] = 'unknown' if self.startup_warning else 'ready'
                 if self.startup_warning:
                     self.state['warning'] = self.startup_warning
                 self.save()
                 self.ready.set_result(None)
-                return True
-        return False
+                became_ready = True
+            elif kind == 'compact_needed':
+                self._pending_compact = True
+        return became_ready
 
     async def _wait_for_owner_ready(self, disconnected: asyncio.Task[bytes]) -> None:
         while not self.ready.done():
@@ -687,7 +738,7 @@ class HerdrOwnerDaemon:
                 print(self.startup_warning, file=sys.stderr, flush=True)
             self._start_supervision(target)
             await self._wait_for_owner_ready(disconnected)
-            drain_and_truncate_log(self._tailer)
+            self._consume_owner_events()
 
     async def _complete_handover(
         self,
@@ -772,8 +823,16 @@ class HerdrOwnerDaemon:
         await self.stop_watcher()
         if disconnected:
             disconnected.cancel()
+        if self._compact_task is not None:
+            self._compact_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._compact_task
         for task in self._supervision_tasks:
             task.cancel()
+        if self._compact_task is not None:
+            self._compact_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._compact_task
         for task in self._supervision_tasks:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task

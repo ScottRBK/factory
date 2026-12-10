@@ -48,10 +48,10 @@ another session for these edits. After each change, warn the user when it takes 
 - On `herdr`, child roles are discovered live from `.factory/agents/<name>/` via
   `"$FACTORY_HERDR_LAUNCH" --list` with no `AgentShell` roster or extension reload: launching or
   restarting a child terminal picks up role edits immediately. `/reload` is Pi-specific; non-Pi
-  Foreman harnesses (`claude_code`, `codex`, `opencode`) have no `/reload`, so Foreman skill or
-  launch changes need a user-led restart (section 5).
-- Foreman launch settings (model, effort, cwd, environment or top-level resource selection) need
-  a user-led restart (section 5), not reload.
+  Foreman harnesses (`claude_code`, `codex`, `opencode`, `antigravity`) have no `/reload`, so
+  Foreman skill or launch changes need a user-led restart (section 5).
+- Foreman launch settings (model, effort, cwd, compaction, environment or top-level resource
+  selection) need a user-led restart (section 5), not reload.
 
 `watch --status --workspace "$FACTORY_WORKSPACE"` reports watcher state. If the user asks you to
 stop a live managed owner's watcher, `watch --stop --workspace "$FACTORY_WORKSPACE"` stops only
@@ -110,14 +110,21 @@ silently install, restart or adopt this behaviour on an existing workspace.
 Discuss each affected role in plain language: Foreman coordinates, feature-owner plans and manages
 features, research gathers context, implementation changes code, and review checks it independently.
 
-- On `tmux`, Foreman and feature-owner use Pi for conversation tracking. On `herdr`, Foreman
-  supports `pi`, `claude_code`, `codex`, and `opencode`, and feature-owner supports all five
-  harnesses (`pi`, `claude_code`, `codex`, `opencode`, `antigravity`). Starter names are editable;
-  choose agents by configured descriptions and responsibilities, not fixed roster names.
-- Each agent.json has exactly `agent` and `roster`. The agent contains name, description,
-  agent_type, model and effort, with optional cwd and resources. The roster contains enabled and
-  roles; each child entry contains only a local relative or absolute `agent_file`.
-  Children own their settings.
+- On `tmux`, Foreman and feature-owner use Pi for conversation tracking. On `herdr`, Foreman and
+  feature-owner support all five harnesses (`pi`, `claude_code`, `codex`, `opencode`,
+  `antigravity`). Starter names are editable; choose agents by configured descriptions and
+  responsibilities, not fixed roster names.
+- Each agent.json has exactly `agent` and `roster` (or flat agent keys on `herdr`). The agent
+  contains name, description, agent_type, model and effort, with optional cwd, can_delegate,
+  compaction (`{"max_tokens": <int>}`), and resources. The roster contains enabled and roles;
+  each child entry contains only a local relative or absolute `agent_file`. Children own their
+  settings.
+- On `herdr` (rejected on `tmux`), optional `compaction: {"max_tokens": <positive int>}` in
+  `.factory/agents/<name>/agent.json` compacts earlier than a model's full context window across
+  all five harnesses (natively mid-turn on `codex`/`claude_code`/`opencode`, between settled turns
+  on `pi`, and best-effort while idle on `antigravity`) for both Foreman and child roles, without
+  leaking parent limits to children. Omit `compaction` to keep the harness default. Child edits
+  apply on the next `hc run`; Foreman edits need a user-led restart.
 - On `herdr`, `.factory/agents/<name>/` folders are discovered dynamically via
   `"$FACTORY_HERDR_LAUNCH" --list` without `roster` pointers in parent `agent.json` files. Add a
   role by creating `.factory/agents/<name>/AGENTS.md` and optional `skills/` and `agent.json`
@@ -235,10 +242,10 @@ If native installation or sign-in needs user input, use an attended terminal.
 
 After success, on Pi (`tmux` or Pi Foreman on `herdr`), ask the user to run native `/reload` while
 idle and with delegated work stopped; it reloads the roster and extensions in the same conversation
-and can cancel extension jobs. On non-Pi `herdr` Foreman (`claude_code`, `codex`, `opencode`),
-`/reload` is unavailable: child `.factory/agents/<name>/` changes apply on the next `hc run`, while
-root Foreman launch or skill changes use a user-led restart. Do not queue reload during
-finalization.
+and can cancel extension jobs. On non-Pi `herdr` Foreman (`claude_code`, `codex`, `opencode`,
+`antigravity`), `/reload` is unavailable: child `.factory/agents/<name>/` changes apply on the next
+`hc run`, while root Foreman launch or skill changes use a user-led restart. Do not queue reload
+during finalization.
 
 In assisted setup, you start the watcher from this conversation after validation and the user's
 reload. This is your responsibility, not a separate CLI launch prompt or a second Foreman.

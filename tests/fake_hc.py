@@ -464,6 +464,13 @@ class _FakeHcDaemon:
                 req_id, -32000, 'blocked', f'{term.address} is blocked (waiting)',
                 hint=f'read first (hc read {term.address}), or --force',
             )
+        expected_status = params.get('if')
+        status_word = term.status.get('state') if term.status else None
+        if expected_status is not None and status_word != expected_status:
+            return _rpc_error(
+                req_id, -32000, 'status_mismatch',
+                f'{term.address} status is {status_word!r}, expected {expected_status!r}',
+            )
         text = params.get('text')
         if not isinstance(text, str):
             return _rpc_error(req_id, -32602, 'invalid_params', 'text must be a string')
@@ -472,7 +479,6 @@ class _FakeHcDaemon:
             with contextlib.suppress(BrokenPipeError, ConnectionResetError, OSError):
                 term.process.stdin.write((text + '\n').encode('utf-8'))
                 await term.process.stdin.drain()
-        status_word = term.status.get('state') if term.status else None
         return _rpc_result(req_id, {'started': None, 'status': status_word, 'turn': term.turn})
 
     async def _keys_terminal(self, req_id: Any, params: dict[str, Any]) -> bytes:
