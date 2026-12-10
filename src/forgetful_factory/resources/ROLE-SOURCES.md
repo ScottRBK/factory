@@ -24,10 +24,10 @@ Reviewed sources:
 - ScottRBK/pi-hide-tools-extension, commit `a811fd2a2fcdb2ab94bf11b4ce4d6c0c9e210029`
   (package 0.1.0). Imports Node built-ins and Pi-provided modules. No installer or network calls.
   No upstream license file was present. Source remains attributed to Scott's repository.
-- ScottRBK/pi-forgetful-extension, base `c215c01c0c9f2897c23be86c2df356a5c19f7e5f`, with
-  local patch `85d482b6c01038213a1ff37ce69e22eb19fb27b039479bebf8045d3352872d65`. The patch
+- ScottRBK/pi-forgetful-extension, base `aee0628a6ce1b6af54638edfe29e6e906cf51b8f`, with
+  local patch `8c4c78b39224a0645ffc3504eabc42d5885a4f8e485d657b6c156b2c9200e6a5`. The patch
   hash is the SHA-256 of `git diff --cached --full-index --binary` in a checkout of the base after
-  copying in the 41 bundled files and running `git add -A`. See the refreshes below.
+  copying in the 42 bundled files and running `git add -A`. See the refreshes below.
   The original 40-file runtime closure was independently approved for inert internal inclusion.
   The runtime-alignment follow-up removes only the Factory-specific host gate from that closure.
   Its new patch hash covers the complete local diff against the same upstream revision. Its managed
@@ -99,6 +99,49 @@ mode. Local checks need an already provisioned model cache. Review and prepare m
 5. Rebuild the zip (sorted names, deflate, 2026-01-01 timestamps, mode 0600). Update the manifest
    revision, patch hash and file hashes. Append every new hash to the history file.
 6. Run the full suite and `update --dry-run` against real factories. Record the evidence here.
+
+## 2026-12-10 pi-forgetful refresh
+
+Moved from base `c215c01` to `aee0628`, one upstream commit on `main` (verified on GitHub Actions
+`Check` run `48649962998`). The runtime closure grows from 41 to 42 files (`41` TypeScript modules
+plus `package.json`) with the same external imports: one file is added
+(`src/adapters/pi/planning-render.ts`) and five change (`src/domain/planning.ts`,
+`src/application/ports/planning.ts`, `src/application/planning.ts`,
+`src/adapters/forgetful/planning.ts` and `src/adapters/pi/planning.ts`). `package.json`, the npm
+lock, `agentshell` and `hide-tools` bytes are unchanged.
+
+The change redesigns the read-only planning viewer and speeds up its REST reads:
+
+- Layout and hierarchy: `PlanBrowser` renders a responsive two-column master-detail view on wide
+  terminals (`>= 92` columns) and a single-column view on narrow terminals, with Unicode segmented
+  progress bars, grouped `Now` / `Next` (calm dim `queued` for dependency-blocked `todo` items) /
+  collapsible `Done` sections, hidden raw UUID claims (`claimed`), preserved multiline breaks in
+  descriptions/goals/context, `.unref()`'d Braille spinner and cold-load skeleton, and mouse
+  click/wheel navigation.
+- Scope and concurrency: `[Active]` / `[All]` filtering (`a` key or header pill) queries
+  `GET /plans?project_id=<id>` when `All` is selected, parses sanitized `external_ref` fields,
+  reads visible plan task summaries concurrently, runs selected plan detail and task summary reads
+  in parallel, and retains healthy `planTasks` across plan switches until `task_count` changes or
+  details close.
+
+Runtime review: no new external imports, processes, network origins, file writes or environment
+reads. All requests remain read-only `GET` calls through the existing authenticated bounded REST
+transport, with control, bidi/zero-width and known-secret sanitization.
+
+The old patch hash reproduced from the bundled files against `c215c01` and applied to `aee0628`
+with `git apply --3way` and no conflicts, preserving Factory's `fixedProjectId` and
+`ManagedPlanningPreferences` hunks in `adapters/forgetful/planning.ts`, `application/planning.ts`
+and `bootstrap/planning.ts`.
+
+Validation: strict `tsc --noEmit`, with `factory.ts` added to the project's include list, passes.
+Upstream's 1,405 tests give the same result on the patched and plain trees: 1,020 pass, 0 fail,
+385 skipped. Dev dependencies came from Scott's checkout, whose package files match `aee0628`;
+nothing was installed. Upstream's architecture script reports the same single `factory.ts`
+inventory entry (`17` reviewed legacy edges). The zip builder reproduced the old `263,172`-byte zip
+byte for byte before the swap. Factory's resource, lifecycle and architecture suites pass (`1,045`
+passed, `15` skipped; `herdr-app check` requires a GPU display surface outside headless shells).
+Read-only `update --dry-run` plans `0` changes on current `herdr` factories and `1` addition plus
+`5` replacements (`0` edited) on `c215c01` `tmux` factory snapshots.
 
 ## 2026-12-06 pi-forgetful refresh
 

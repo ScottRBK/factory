@@ -152,6 +152,14 @@ model. Merge, correction and link-review steps get only the cited evidence entri
 conversation. Four bundled files changed; the Factory patch applied without conflicts. The audit
 and evidence are in [ROLE-SOURCES.md][refresh-c21].
 
+### pi-forgetful `aee0628`
+
+The bundle moved to upstream `aee0628`. The read-only planning viewer adds a responsive two-column
+master-detail layout, grouped `Now`/`Next`/`Done` tasks, segmented progress bars, UUID claim
+hiding, spinners, mouse controls, `[Active]`/`[All]` filtering and concurrent/cached REST reads.
+One bundled file is added (`src/adapters/pi/planning-render.ts`) and five changed; the Factory
+patch applied without conflicts. The audit and evidence are in [ROLE-SOURCES.md][refresh-aee].
+
 ## Not done
 
 - Hosted CI for the exact commit.
@@ -173,3 +181,5 @@ and evidence are in [ROLE-SOURCES.md][refresh-c21].
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-11-30-pi-forgetful-refresh
 [refresh-c21]:
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-12-06-pi-forgetful-refresh
+[refresh-aee]:
+  ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-12-10-pi-forgetful-refresh

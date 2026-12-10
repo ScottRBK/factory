@@ -69,7 +69,8 @@
     "03fc7546498e337c5de9066f0f01dbaf9d9a15c25ff1925af1e22a577f23e9a7"
   ],
   "pi-forgetful/src/adapters/forgetful/planning.ts": [
-    "05ebe557963cefe42513986e44e413fd4e0b323dd6e5e4c4b1f582e7cccb4af7"
+    "05ebe557963cefe42513986e44e413fd4e0b323dd6e5e4c4b1f582e7cccb4af7",
+    "9adf6df052b228ea17a620891f9941ffd0986a75992902d5cd1d7fdc1a757d39"
   ],
   "pi-forgetful/src/adapters/local/bounded-json.ts": [
     "953f6e75c5754eddacd0e5f648d4746d6d50db72b902c96fb5d33b487552d512"
@@ -79,14 +80,17 @@
   ],
   "pi-forgetful/src/adapters/pi/planning.ts": [
     "61d7c913b306b661ea778de49c4969e3757cf71b18adbeed1e1f395d9365e5fe",
-    "a51cb2da72c28840f5f2c6f1b48e0f6304000cbd38898a8d3a44beeea3bd02d9"
+    "a51cb2da72c28840f5f2c6f1b48e0f6304000cbd38898a8d3a44beeea3bd02d9",
+    "da6f9eb2818afcdebcd47f4e0bbe79c7ac733e36628e0389cfeea5fa95e9764a"
   ],
   "pi-forgetful/src/application/planning.ts": [
     "57946e4d6e20d89c8eedc1d13a57790e50d99ac99456311479bf77c4bf458f49",
-    "4ef9d6a57e893b96d9c37b7d800f21215dc7bb6444a90262514fd45125f5e36c"
+    "4ef9d6a57e893b96d9c37b7d800f21215dc7bb6444a90262514fd45125f5e36c",
+    "31a77c2792fa80c81dbaef17b2258cf2f7ea14797ce4da7af2056f2b3000fdea"
   ],
   "pi-forgetful/src/application/ports/planning.ts": [
-    "eb5583730264dfa17d961155b7c831656f4faf8908fbd1b49fb2395d84e850a7"
+    "eb5583730264dfa17d961155b7c831656f4faf8908fbd1b49fb2395d84e850a7",
+    "6dc8359ba1d08a2bcc795d25de944e9fa9f972e5a85356e787dc89b04d121725"
   ],
   "pi-forgetful/src/bootstrap/factory.ts": [
     "8187b43b8902c8b11d214f371540e48de8caa1884ede6e925aab94ee7814fc22",
@@ -136,7 +140,8 @@
     "d97595032c3a1633a8b5cadabad3a7dacfe6807eaa22705a89c5055e03795764"
   ],
   "pi-forgetful/src/domain/planning.ts": [
-    "11dc5132be38224bf1f72a8de4c8302f90f35d36bd0c8fd32382428312a8769e"
+    "11dc5132be38224bf1f72a8de4c8302f90f35d36bd0c8fd32382428312a8769e",
+    "84db568206061bbbb6c93f7e67a6042e88476c52c14e15545d10019ca03a9918"
   ],
   "pi-forgetful/src/extension.ts": [
     "52f0aefa65217b91cd0009139c3887237531bea2b4403a3f11e525bb26827c7e",
@@ -209,5 +214,8 @@
   ],
   "pi-forgetful/src/source-inspection.ts": [
     "4f66f535c39786b7026ea31c046f156ad5c68c1fbc79067227e66f054b0614fe"
+  ],
+  "pi-forgetful/src/adapters/pi/planning-render.ts": [
+    "b3f00af92bf0448156beafdce299cd644166180ab926c3c79b66371e7da62ed2"
   ]
 }
