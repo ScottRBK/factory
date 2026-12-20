@@ -8,5 +8,6 @@ facts that affect the owner's open questions. Return concise findings, source pa
 or URLs, and unresolved uncertainty. Read applicable AGENTS.md before repository inspection.
 
 Use available browser tools for external facts when needed. If a required tool is unavailable,
-report that limit to the owner. Keep implementation and review execution for Slice 6; do not create
-plans, claim tasks, change files, launch children, commit, push, or publish comments.
+report that limit to the owner. Do not implement or review changes, create plans, claim tasks,
+change files, launch children, commit, push, or publish comments. On `herdr`, reporting your
+findings or blockers back to your parent terminal with `hc send` is always permitted and expected.

@@ -93,6 +93,7 @@ _RESOURCE_FLAGS = (
 )
 _RESOURCE_KEYS = frozenset({*_PATH_RESOURCES, 'packages', 'mcp_servers', *_RESOURCE_FLAGS})
 _LOCAL_PATH_PREFIX = re.compile(r'(?i)^(?:[a-z]+:|~)')
+_SAFE_HC_TARGET = re.compile(r'^[A-Za-z0-9._:/-]+$')
 _ENV_SPLIT = re.compile(r'[,:\s]+')
 _ALWAYS_HIDDEN_ENV = ('DISCORD_BOT_TOKEN', 'FORGETFUL_TOKEN', 'UNDICI_USE_MILO')
 _ROOT_ENV_KEYS = (
@@ -196,7 +197,15 @@ function recordNativeSession(nativeId) {{
 '''
 
 
-_PI_EXTENSION_SOURCE = _js_hook_preamble('pi') + '''
+def _pi_extension_source(child_reporting: str | None) -> str:
+    return (
+        _js_hook_preamble('pi')
+        + f'\nconst CHILD_REPORTING = {json.dumps(child_reporting or "")};\n'
+        + _PI_EXTENSION_BODY
+    )
+
+
+_PI_EXTENSION_BODY = '''
 const AUTO_COMPACT_TOKENS = Number.parseInt(
   process.env.FACTORY_AUTO_COMPACT_TOKENS || "", 10
 );
@@ -213,6 +222,13 @@ function shouldAutoCompact(ctx) {
 export default function (pi) {
   let turnFailed = false;
   let compacting = false;
+  if (CHILD_REPORTING) {
+    pi.on("before_agent_start", (event) => {
+      const base = typeof event?.systemPrompt === "string" ? event.systemPrompt : "";
+      if (base.includes(CHILD_REPORTING)) return;
+      return { systemPrompt: base ? `${base}\\n\\n${CHILD_REPORTING}` : CHILD_REPORTING };
+    });
+  }
   pi.on("session_start", (event, ctx) => {
     turnFailed = false;
     compacting = false;
@@ -278,6 +294,8 @@ export default function (pi) {
   });
 }
 '''
+
+_PI_EXTENSION_SOURCE = _pi_extension_source(None)
 
 _OPENCODE_PLUGIN_SOURCE = _js_hook_preamble('opencode') + '''
 export default async () => {
@@ -1209,12 +1227,31 @@ def _scoped_environment(
     return env
 
 
+def _child_reporting_guidance(is_root: bool, hc_parent_id: str | None) -> str | None:
+    if is_root:
+        return None
+    if hc_parent_id and _SAFE_HC_TARGET.fullmatch(hc_parent_id):
+        target = f"`hc send {hc_parent_id} '<result or blocker>'`"
+    else:
+        target = (
+            "`hc send PARENT_ID '<result or blocker>'` using the parent terminal ID "
+            'from your task assignment'
+        )
+    return (
+        f'Herdr reporting: reporting results or blockers back to your parent via {target} '
+        'is always permitted and expected when done or stuck. Neither read-only rules nor '
+        '`can_delegate=false` forbid reporting back to your parent with `hc send`; all other '
+        'role and approval rules still apply.'
+    )
+
+
 def _role_guidance_text(
     role: RoleDefinition,
     launch_cwd: Path,
     *,
     include_local_agents_md: bool = False,
     include_append_system: bool = True,
+    child_reporting: str | None = None,
 ) -> str:
     parts: list[str] = []
     include_instructions = role.resources.get(_RES_INCLUDE_INSTRUCTIONS, True)
@@ -1229,13 +1266,21 @@ def _role_guidance_text(
     if role.skill_files:
         listed = ', '.join(str(path) for path in role.skill_files)
         parts.append(f'Read these selected skills before work: {listed}')
+    if child_reporting:
+        parts.append(child_reporting)
     return '\n\n'.join(part for part in parts if part)
 
 
-def _prompt_with_skills(role: RoleDefinition, launch_cwd: Path, prompt: str | None) -> str | None:
+def _prompt_with_skills(
+    role: RoleDefinition,
+    launch_cwd: Path,
+    prompt: str | None,
+    *,
+    child_reporting: str | None = None,
+) -> str | None:
     if prompt is None:
         return None
-    guidance = _role_guidance_text(role, launch_cwd)
+    guidance = _role_guidance_text(role, launch_cwd, child_reporting=child_reporting)
     return f'{guidance}\n\n{prompt}' if guidance else prompt
 
 
@@ -1276,10 +1321,11 @@ def _build_pi_command(
     native_session_id: str,
     is_resume: bool,
     prompt: str | None,
+    child_reporting: str | None = None,
 ) -> list[str]:
     del auto_approve, is_resume  # Pi runs tools interactively; --approve is project-file trust.
     extension = hook_dir / 'herdr-pi-events.mjs'
-    extension.write_text(_PI_EXTENSION_SOURCE, encoding='utf-8')
+    extension.write_text(_pi_extension_source(child_reporting), encoding='utf-8')
     os.chmod(extension, 0o600)
 
     command = ['pi', '--extension', str(extension), '--session-id', native_session_id]
@@ -1327,6 +1373,7 @@ def _build_claude_command(
     native_session_id: str,
     is_resume: bool,
     prompt: str | None,
+    child_reporting: str | None = None,
 ) -> list[str]:
     _apply_claude_compaction(role, env)
     hook_cmd = shlex.join([
@@ -1372,6 +1419,7 @@ def _build_claude_command(
         role, launch_cwd,
         include_local_agents_md=include_local_agents_md,
         include_append_system=include_append_system,
+        child_reporting=child_reporting,
     )
     if guidance:
         command.extend(['--append-system-prompt', guidance])
@@ -1390,6 +1438,7 @@ def _build_codex_command(
     native_session_id: str,
     is_resume: bool,
     prompt: str | None,
+    child_reporting: str | None = None,
 ) -> list[str]:
     notify_cmd = [
         sys.executable, '-P', '-m', _LAUNCHER_MODULE,
@@ -1409,7 +1458,7 @@ def _build_codex_command(
         ])
     if auto_approve:
         command.append('--dangerously-bypass-approvals-and-sandbox')
-    guidance = _role_guidance_text(role, launch_cwd)
+    guidance = _role_guidance_text(role, launch_cwd, child_reporting=child_reporting)
     if guidance:
         command.extend(['-c', 'developer_instructions=' + json.dumps(guidance)])
     if prompt is not None:
@@ -1454,6 +1503,8 @@ def _prepare_opencode_config(
     launch_cwd: Path,
     plugin: Path,
     env: dict[str, str],
+    *,
+    child_reporting_file: Path | None = None,
 ) -> str:
     raw_cfg = env.get(_ENV_OPENCODE_CFG) or '{}'
     try:
@@ -1483,6 +1534,8 @@ def _prepare_opencode_config(
         with contextlib.suppress(OSError, UnicodeError):
             if append_system.read_text(encoding='utf-8').strip():
                 instructions.append(str(append_system.absolute()))
+    if child_reporting_file is not None:
+        instructions.append(str(child_reporting_file))
     if instructions:
         config['instructions'] = instructions
     _apply_opencode_compaction(config, role)
@@ -1499,16 +1552,24 @@ def _build_opencode_command(
     native_session_id: str,
     is_resume: bool,
     prompt: str | None,
+    child_reporting: str | None = None,
 ) -> list[str]:
     del is_resume
     plugin = hook_dir / 'opencode-events.mjs'
     plugin.write_text(_OPENCODE_PLUGIN_SOURCE, encoding='utf-8')
     os.chmod(plugin, 0o600)
+    reporting_file: Path | None = None
+    if child_reporting:
+        reporting_file = hook_dir / 'herdr-reporting.md'
+        reporting_file.write_text(child_reporting + '\n', encoding='utf-8')
+        os.chmod(reporting_file, 0o600)
     _snapshot_env_baseline(env, _ENV_OPENCODE_BASE_CFG, _ENV_OPENCODE_CFG)
-    env[_ENV_OPENCODE_CFG] = _prepare_opencode_config(role, launch_cwd, plugin, env)
+    env[_ENV_OPENCODE_CFG] = _prepare_opencode_config(
+        role, launch_cwd, plugin, env, child_reporting_file=reporting_file,
+    )
 
     command = [_HARNESS_OPENCODE]
-    if role.compaction.max_tokens is not None:
+    if role.compaction.max_tokens is not None or child_reporting:
         command.append('--standalone')
     command.extend(['--session', native_session_id])
     if role.model:
@@ -1549,6 +1610,7 @@ def _build_antigravity_command(
     native_session_id: str,
     is_resume: bool,
     prompt: str | None,
+    child_reporting: str | None = None,
 ) -> list[str]:
     env[ENV_COMPACT_META] = str(hook_dir / 'compact-meta.json')
     if role.compaction.max_tokens is not None:
@@ -1577,7 +1639,7 @@ def _build_antigravity_command(
     _write_antigravity_skills(role, agents_cfg_dir)
 
     if prompt is None:
-        guidance = _role_guidance_text(role, launch_cwd)
+        guidance = _role_guidance_text(role, launch_cwd, child_reporting=child_reporting)
         if guidance:
             guidance_file = hook_dir / _AGENTS_MD
             guidance_file.write_text(guidance + '\n', encoding='utf-8')
@@ -1595,7 +1657,9 @@ def _build_antigravity_command(
     if role.directory != launch_cwd:
         command.extend(['--add-dir', str(role.directory)])
     command.extend(['--add-dir', str(hook_dir)])
-    mapped_prompt = _prompt_with_skills(role, launch_cwd, prompt)
+    mapped_prompt = _prompt_with_skills(
+        role, launch_cwd, prompt, child_reporting=child_reporting,
+    )
     if mapped_prompt is not None:
         command.extend(['--prompt-interactive', mapped_prompt])
     return command
@@ -2220,6 +2284,7 @@ def _execute_role_command(
     events_path: str | None,
     osc_target: str | None,
     session_id: str,
+    child_reporting: str | None = None,
 ) -> int:
     assert role.agent_type is not None
     hook_dir = Path(tempfile.mkdtemp(prefix='herdr-hooks-'))
@@ -2232,6 +2297,7 @@ def _execute_role_command(
             native_session_id=native_session_id,
             is_resume=is_resume,
             prompt=prompt,
+            child_reporting=child_reporting,
         )
         on_ready = _build_post_spawn_ready_callback(
             role,
@@ -2447,6 +2513,7 @@ def launch_role(
         events_path=events_path,
         osc_target=osc_target,
         session_id=session_id,
+        child_reporting=_child_reporting_guidance(is_root, hc_parent_id),
     )
 
 

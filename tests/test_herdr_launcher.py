@@ -55,12 +55,33 @@ name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 log_path = os.environ.get('FAKE_CLI_LOG')
 if log_path:
+    extra = {}
+    if name == 'opencode' and os.environ.get('OPENCODE_CONFIG_CONTENT'):
+        try:
+            oc_cfg = json.loads(os.environ['OPENCODE_CONFIG_CONTENT'])
+            for item in oc_cfg.get('instructions', []):
+                candidate = Path(item)
+                if candidate.name == 'herdr-reporting.md' and candidate.is_file():
+                    extra['herdr_reporting'] = candidate.read_text(encoding='utf-8')
+                    extra['herdr_reporting_path'] = str(candidate)
+                    extra['herdr_reporting_mode'] = oct(candidate.stat().st_mode & 0o777)
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+    if name == 'agy':
+        for index, token in enumerate(args):
+            if token == '--add-dir' and index + 1 < len(args):
+                dir_path = Path(args[index + 1])
+                candidate = dir_path / 'AGENTS.md'
+                if dir_path.name.startswith('herdr-hooks-') and candidate.is_file():
+                    extra['hook_agents_md'] = candidate.read_text(encoding='utf-8')
+                    extra['hook_agents_md_mode'] = oct(candidate.stat().st_mode & 0o777)
     with open(log_path, 'a', encoding='utf-8') as stream:
         stream.write(json.dumps({
             'name': name,
             'args': args,
             'cwd': os.getcwd(),
             'env': dict(os.environ),
+            **extra,
         }) + '\n')
 
 if os.environ.get('FAKE_CLI_FAIL') == name:
@@ -126,6 +147,7 @@ if name == 'pi' and '--extension' in args:
     node = shutil.which('node')
     assert node, 'node binary required for fake pi extension test'
     driver = (
+        'import { appendFileSync } from "node:fs";\n'
         'import { pathToFileURL } from "node:url";\n'
         f'const mod = await import(pathToFileURL({json.dumps(ext)}).href);\n'
         'const handlers = {};\n'
@@ -133,9 +155,20 @@ if name == 'pi' and '--extension' in args:
         'await mod.default(api);\n'
         'const ctx = { sessionManager: { getSessionId: () => "pi-native-1" } };\n'
         'const emit = async (t, ev = {}) => {\n'
-        '  for (const fn of handlers[t] || []) await fn(ev, ctx);\n'
+        '  let last;\n'
+        '  for (const fn of handlers[t] || []) {\n'
+        '    const r = await fn(ev, ctx);\n'
+        '    if (r !== undefined) last = r;\n'
+        '  }\n'
+        '  return last;\n'
         '};\n'
         'await emit("session_start");\n'
+        'const before = await emit("before_agent_start", { systemPrompt: "BASE_SYSTEM_PROMPT" });\n'
+        'if (process.env.FAKE_CLI_LOG) {\n'
+        '  const assembled = before?.systemPrompt ?? "BASE_SYSTEM_PROMPT";\n'
+        '  appendFileSync(process.env.FAKE_CLI_LOG,\n'
+        '    JSON.stringify({ pi_system_prompt: assembled }) + "\\n");\n'
+        '}\n'
         'await emit("agent_start");\n'
         'await emit("tool_execution_start", { toolName: "bash" });\n'
         'await emit("message_update", {\n'
@@ -339,7 +372,7 @@ class HerdrRoleFixtures(unittest.TestCase):
                     'FACTORY_HERDR_EVENTS_FILE', 'FACTORY_HERDR_OSC_TARGET',
                     'FACTORY_HERDR_SESSION_FILE', 'FACTORY_AGENT_SESSION_ID',
                     'FACTORY_HIDDEN_ENV', 'DISCORD_BOT_TOKEN', 'FORGETFUL_TOKEN',
-                    'CLAUDECODE'):
+                    'CLAUDECODE', 'OPENCODE_CONFIG_CONTENT', 'FACTORY_OPENCODE_BASE_CONFIG'):
             self.env.pop(var, None)
 
     def run_launcher(self, *args, env=None):
@@ -661,6 +694,213 @@ class RoleDiscoveryAndLaunchTests(HerdrRoleFixtures):
                 self.assertIn('--add-dir', call['args'])
                 self.assertIn(str(role_dir), call['args'])
                 self.assertIn(str(skill), joined)
+
+    def test_child_reporting_guidance_injected_across_harnesses_and_omitted_for_root(self):
+        # Arrange: fake hc answers server.status + terminal.get for root t50, child t55/t60
+        # (parent t50), and grandchild t61 (parent t60).
+        fake_hc = (
+            '#!/usr/bin/env python3\n'
+            'import json, sys\n'
+            'PARENTS = {"t55": "t50", "t60": "t50", "t61": "t60"}\n'
+            'for line in sys.stdin:\n'
+            '    req = json.loads(line)\n'
+            '    method = req.get("method")\n'
+            '    if method == "server.status":\n'
+            '        result = {"core": {"id": "core-1"}, "pid": 1234}\n'
+            '    elif method == "terminal.get":\n'
+            '        tid = req.get("params", {}).get("terminal", "")\n'
+            '        result = {"address": tid, "state": "live", "created_ms": 1, '
+            '"pid": 5678, "parent": PARENTS.get(tid)}\n'
+            '    else:\n'
+            '        result = {}\n'
+            '    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req["id"], '
+            '"result": result}) + "\\n")\n'
+            '    sys.stdout.flush()\n'
+        )
+        _write_executable(self.bin_dir / 'hc', fake_hc)
+        harnesses = (
+            ('pi', 'anthropic/claude-sonnet-4-5', 'high'),
+            ('claude_code', 'claude-sonnet-4-5', 'medium'),
+            ('codex', 'gpt-5.4', 'xhigh'),
+            ('opencode', 'anthropic/claude-sonnet-4-5', None),
+            ('antigravity', 'gemini-3-pro', 'high'),
+        )
+        child_env = dict(self.env, HC_TERMINAL_ID='t55')
+        owner_env = dict(self.env, HC_TERMINAL_ID='t60')
+        grandchild_env = dict(self.env, HC_TERMINAL_ID='t61')
+        root_env = dict(self.env, HC_TERMINAL_ID='t50')
+
+        def last_pi_system_prompt() -> str:
+            return [e for e in self.cli_events() if 'pi_system_prompt' in e][-1][
+                'pi_system_prompt'
+            ]
+
+        def delivered_guidance(harness: str, call: dict) -> str:
+            args = call['args']
+            if harness == 'pi':
+                return last_pi_system_prompt()
+            if harness == 'claude_code':
+                return '\n'.join(
+                    args[i + 1]
+                    for i, token in enumerate(args)
+                    if token == '--append-system-prompt' and i + 1 < len(args)
+                )
+            if harness == 'codex':
+                return '\n'.join(
+                    json.loads(item.split('=', 1)[1])
+                    for item in args
+                    if item.startswith('developer_instructions=')
+                )
+            if harness == 'opencode':
+                return call.get('herdr_reporting', '')
+            parts = []
+            if 'hook_agents_md' in call:
+                parts.append(call['hook_agents_md'])
+            if '--prompt-interactive' in args:
+                parts.append(args[args.index('--prompt-interactive') + 1])
+            return '\n'.join(parts)
+
+        worktree = self.root / 'wt'
+        worktree.mkdir()
+
+        # Act & Assert: custom-named --root omits child reporting; every child harness gets t50.
+        for harness, model, effort in harnesses:
+            with self.subTest(harness=harness):
+                root_dir = self.agents / 'director'
+                root_dir.mkdir(parents=True, exist_ok=True)
+                root_spec = {'agent_type': harness, 'model': model}
+                if effort is not None:
+                    root_spec['effort'] = effort
+                (root_dir / 'agent.json').write_text(json.dumps(root_spec), encoding='utf-8')
+                root_res = self.run_launcher(
+                    'director', '--workspace', str(self.workspace), '--root', env=root_env,
+                )
+                self.assertEqual(root_res.returncode, 0, root_res.stderr)
+                root_call = [e for e in self.cli_events() if 'name' in e][-1]
+                self.assertNotIn('hc send', delivered_guidance(harness, root_call))
+                if harness == 'opencode':
+                    self.assertNotIn('--standalone', root_call['args'])
+
+                child_dir = self.agents / f'leaf-{harness}'
+                child_dir.mkdir(parents=True)
+                spec = {'agent_type': harness, 'model': model, 'can_delegate': False}
+                if effort is not None:
+                    spec['effort'] = effort
+                if harness in ('claude_code', 'pi'):
+                    spec['cwd'] = '.'
+                    (child_dir / 'AGENTS.md').write_text('# Research\n', encoding='utf-8')
+                if harness == 'claude_code':
+                    (child_dir / 'CLAUDE.md').write_text('@AGENTS.md\n', encoding='utf-8')
+                (child_dir / 'agent.json').write_text(json.dumps(spec), encoding='utf-8')
+
+                run_env = child_env
+                if harness == 'opencode':
+                    run_env = dict(
+                        child_env,
+                        OPENCODE_CONFIG_CONTENT=json.dumps({
+                            'instructions': ['/synthetic/user-guide.md'],
+                        }),
+                    )
+                child_res = self.run_launcher(
+                    f'leaf-{harness}', '--workspace', str(self.workspace), env=run_env,
+                )
+                self.assertEqual(child_res.returncode, 0, child_res.stderr)
+                child_call = [e for e in self.cli_events() if 'name' in e][-1]
+                child_text = delivered_guidance(harness, child_call)
+                self.assertIn('hc send t50', child_text)
+
+                if harness == 'claude_code':
+                    self.assertEqual(child_call['cwd'], str(child_dir))
+                    self.assertNotIn('# Research', child_text)
+                elif harness == 'pi':
+                    self.assertEqual(child_call['cwd'], str(child_dir))
+                    self.assertNotIn('--append-system-prompt', child_call['args'])
+                    self.assertIn('BASE_SYSTEM_PROMPT', child_text)
+                    wt_res = self.run_launcher(
+                        f'leaf-{harness}', '--workspace', str(self.workspace),
+                        '--cwd', str(worktree), env=child_env,
+                    )
+                    self.assertEqual(wt_res.returncode, 0, wt_res.stderr)
+                    wt_call = [e for e in self.cli_events() if 'name' in e][-1]
+                    self.assertEqual(
+                        [wt_call['args'][i + 1]
+                         for i, t in enumerate(wt_call['args'])
+                         if t == '--append-system-prompt'],
+                        [str(child_dir / 'AGENTS.md')],
+                    )
+                    self.assertIn('hc send t50', last_pi_system_prompt())
+                elif harness == 'opencode':
+                    self.assertIn('--standalone', child_call['args'])
+                    self.assertEqual(child_call.get('herdr_reporting_mode'), '0o600')
+                    reporting_path = Path(child_call['herdr_reporting_path'])
+                    self.assertFalse(reporting_path.exists())
+                    oc_cfg = json.loads(child_call['env']['OPENCODE_CONFIG_CONTENT'])
+                    self.assertIn('/synthetic/user-guide.md', oc_cfg['instructions'])
+                    self.assertIn(str(reporting_path), oc_cfg['instructions'])
+                elif harness == 'antigravity':
+                    self.assertNotIn('--prompt-interactive', child_call['args'])
+                    self.assertEqual(child_call.get('hook_agents_md_mode'), '0o600')
+                    prompt_res = self.run_launcher(
+                        f'leaf-{harness}', '--workspace', str(self.workspace),
+                        '--prompt', 'Check logs', env=child_env,
+                    )
+                    self.assertEqual(prompt_res.returncode, 0, prompt_res.stderr)
+                    prompt_call = [e for e in self.cli_events() if 'name' in e][-1]
+                    self.assertNotIn('hook_agents_md', prompt_call)
+                    idx = prompt_call['args'].index('--prompt-interactive')
+                    interactive_prompt = prompt_call['args'][idx + 1]
+                    self.assertIn('Check logs', interactive_prompt)
+                    self.assertIn('hc send t50', interactive_prompt)
+
+        # Two-level delegation chain without FACTORY_AGENT_DEPTH: owner (t60 -> t50) and leaf
+        # (t61 -> t60) each get their immediate parent ID (and standalone OpenCode isolation).
+        owner_dir = self.agents / 'feature-owner'
+        owner_dir.mkdir(parents=True)
+        (owner_dir / 'agent.json').write_text(json.dumps({
+            'agent_type': 'opencode', 'model': 'anthropic/claude-sonnet-4-5',
+            'can_delegate': True,
+        }), encoding='utf-8')
+        owner_res = self.run_launcher(
+            'feature-owner', '--workspace', str(self.workspace), env=owner_env,
+        )
+        self.assertEqual(owner_res.returncode, 0, owner_res.stderr)
+        owner_call = [e for e in self.cli_events() if 'name' in e][-1]
+        self.assertIn('--standalone', owner_call['args'])
+        self.assertIn('hc send t50', owner_call.get('herdr_reporting', ''))
+
+        grand_res = self.run_launcher(
+            'leaf-opencode', '--workspace', str(self.workspace), env=grandchild_env,
+        )
+        self.assertEqual(grand_res.returncode, 0, grand_res.stderr)
+        grand_call = [e for e in self.cli_events() if 'name' in e][-1]
+        self.assertIn('--standalone', grand_call['args'])
+        self.assertIn('hc send t60', grand_call.get('herdr_reporting', ''))
+        self.assertNotIn('hc send t50', grand_call.get('herdr_reporting', ''))
+
+    def test_child_reporting_guidance_falls_back_when_parent_missing_or_malformed(self):
+        # Arrange: failing stub hc (parent None), plus direct guard against malformed parent IDs.
+        from forgetful_factory.agents.adapters.herdr.launcher import _child_reporting_guidance
+
+        role_dir = self.agents / 'research'
+        role_dir.mkdir(parents=True)
+        (role_dir / 'agent.json').write_text(json.dumps({
+            'agent_type': 'claude_code', 'model': 'claude-sonnet-4-5', 'can_delegate': False,
+        }), encoding='utf-8')
+
+        # Act
+        res = self.run_launcher('research', '--workspace', str(self.workspace))
+        call = [e for e in self.cli_events() if e.get('name') == 'claude'][-1]
+        prompt = call['args'][call['args'].index('--append-system-prompt') + 1]
+        malformed = _child_reporting_guidance(False, 't50; `evil`')
+
+        # Assert
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn('hc send PARENT_ID', prompt)
+        self.assertNotIn('hc send None', prompt)
+        self.assertIsNotNone(malformed)
+        assert malformed is not None
+        self.assertIn('hc send PARENT_ID', malformed)
+        self.assertNotIn('evil', malformed)
 
 
 class HookExecutionAndApprovalTests(HerdrRoleFixtures):
@@ -1403,7 +1643,7 @@ class CompactionSupportTests(HerdrRoleFixtures):
 
         self.assertIn('--standalone', oc_compact['args'])
         self.assertIn('openrouter/anthropic/claude-sonnet-4-5#high', oc_compact['args'])
-        self.assertNotIn('--standalone', oc_child_default['args'])
+        self.assertIn('--standalone', oc_child_default['args'])
         oc_cfg = json.loads(oc_compact['env']['OPENCODE_CONFIG_CONTENT'])
         self.assertEqual(oc_cfg['compaction'], {'keep': {'tokens': 12000}, 'auto': True})
         model_limit = (

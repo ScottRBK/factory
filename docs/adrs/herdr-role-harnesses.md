@@ -43,6 +43,13 @@ support `pi`, `claude_code`, `codex`, `opencode`, and `antigravity`:
      `--append-system-prompt` when `role.directory == launch_cwd` and no `CLAUDE.md` exists (e.g.
      folder-only custom roles), and always includes selected skill paths without duplicating
      `AGENTS.md` when `CLAUDE.md` is present.
+   - For non-root `herdr` launches, `launcher.py` supplies short child-reporting guidance across all
+     five harnesses (targeting the verified parent terminal ID when available, or falling back to
+     the parent ID from the task assignment) so child roles know reporting results or blockers back
+     via `hc send` is permitted despite read-only or `can_delegate=false` rules. Pi appends it via
+     the `herdr-pi-events.mjs` `before_agent_start` hook (preserving native `APPEND_SYSTEM.md`
+     discovery), and OpenCode launches children with `--standalone` so per-child
+     `herdr-reporting.md` files cannot leak across a shared background service.
 
 3. **Session tracking, live `hc` steering, and cold `--resume`:**
    - `launch-role` injects `FACTORY_AGENT_SESSION_ID` (and `PI_SESSION_ID` for `pi`) and persists

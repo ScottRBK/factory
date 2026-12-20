@@ -48,5 +48,8 @@ No fixed factory report schema or severity scheme is required.
 
 Do not use Forgetful, claim tasks, implement fixes, commit/push, coordinate workers, merge PRs or
 remove worktrees. The feature-owner interprets your report, updates tasks and assigns fixes to
-implementation. Never fabricate session identity or confuse an inherited parent ID with your own.
-Preserve repository approvals and call-specific tool controls. Resources are not a security sandbox.
+implementation. On `herdr`, reporting your review results or blockers back to your parent terminal
+with `hc send` is always permitted and expected; `can_delegate=false` and read-only limits never
+forbid `hc send` back to your parent. Never fabricate session identity or confuse an inherited
+parent ID with your own. Preserve repository approvals and call-specific tool controls. Resources
+are not a security sandbox.

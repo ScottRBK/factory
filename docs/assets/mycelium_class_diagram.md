@@ -14,7 +14,7 @@ Mode: exclude.
 Saved detector version: 2.
 Test paths: `tests`.
 Keep paths: none.
-Calls removed by test filtering: 7385. Type relationships removed: 152.
+Calls removed by test filtering: 7401. Type relationships removed: 152.
 
 - `tests/agentshell_support.py`: 2 source occurrences (test-path).
 - `tests/check_package.py`: 2 source occurrences (test-path).
@@ -73,7 +73,7 @@ Calls removed by test filtering: 7385. Type relationships removed: 152.
 - `tests/test_herdr_client.py`: 40 source occurrences (test-path).
 - `tests/test_herdr_foreman_owner.py`: 74 source occurrences (test-path).
 - `tests/test_herdr_forgetful_memory.py`: 23 source occurrences (test-path).
-- `tests/test_herdr_launcher.py`: 66 source occurrences (test-path).
+- `tests/test_herdr_launcher.py`: 68 source occurrences (test-path).
 - `tests/test_herdr_lifecycle.py`: 70 source occurrences (test-path).
 - `tests/test_herdr_mod.py`: 19 source occurrences (test-path).
 - `tests/test_herdr_multi_harness_owners.py`: 76 source occurrences (test-path).
@@ -657,6 +657,7 @@ classDiagram
     class c0028["src/forgetful_factory/agents/adapters/herdr/launcher.py"] {
         <<module>>
         -_js_hook_preamble(app_name: str) str
+        -_pi_extension_source(child_reporting: Type3) str
         -_encode_b64(text: str) str
         -_normalize_app(app: Type3) Type3
         +format_osc7501(state: str, app: Type3, title: Type3, msg: Type3, kind: Type3) str
@@ -705,54 +706,55 @@ classDiagram
         -_restore_saved_env(env: Type6, base_key: str, target_key: str) None
         -_snapshot_env_baseline(env: Type6, base_key: str, target_key: str) None
         -_scoped_environment(Signature73)
+        -_child_reporting_guidance(is_root: bool, hc_parent_id: Type3) Type3
         -_role_guidance_text(Signature74)
-        -_prompt_with_skills(role: RoleDefinition, launch_cwd: Path, prompt: Type3) Type3
-        -_append_pi_isolation_flags(Signature75)
-        -_build_pi_command(Signature76)
+        -_prompt_with_skills(Signature75)
+        -_append_pi_isolation_flags(Signature76)
+        -_build_pi_command(Signature77)
         -_apply_claude_compaction(role: RoleDefinition, env: Type6) None
-        -_build_claude_command(Signature77)
-        -_build_codex_command(Signature78)
+        -_build_claude_command(Signature78)
+        -_build_codex_command(Signature79)
         -_apply_opencode_compaction(config: dict, role: RoleDefinition) None
-        -_prepare_opencode_config(Signature79)
-        -_build_opencode_command(Signature80)
+        -_prepare_opencode_config(Signature80)
+        -_build_opencode_command(Signature81)
         -_write_antigravity_skills(role: RoleDefinition, agents_cfg_dir: Path) None
-        -_build_antigravity_command(Signature81)
+        -_build_antigravity_command(Signature82)
         -_copy_winsize(src_fd: int, dst_fd: int) None
         -_poll_startup_ready(process: subprocess.Popen, on_ready: Type50) bool
-        -_run_subprocess(Signature82)
+        -_run_subprocess(Signature83)
         -_write_all(fd: int, payload: bytes) None
         -_open_agy_pty(command: list[str], cwd: Path, env: Type6, role_name: str) Type51
-        -_read_pty_master(Signature83)
-        -_read_pty_stdin(Signature84)
+        -_read_pty_master(Signature84)
+        -_read_pty_stdin(Signature85)
         -_write_pty_master(master: int, pending_to_master: bytearray) None
-        -_maybe_fire_pty_ready(Signature85)
-        -_should_stop_pty(Signature86)
-        -_pump_agy_pty_step(Signature87)
-        -_pump_agy_pty(Signature88)
-        -_run_agy_pty(Signature89)
+        -_maybe_fire_pty_ready(Signature86)
+        -_should_stop_pty(Signature87)
+        -_pump_agy_pty_step(Signature88)
+        -_pump_agy_pty(Signature89)
+        -_run_agy_pty(Signature90)
         -_extract_hc_parent_id(current_hc_snapshot: Type5) Type3
         -_enforce_pi_consent(resolved_ws: Path, role: RoleDefinition, effective_env: Type6) None
-        -_resolve_current_depth(Signature90)
-        -_resolve_delegation_depth(Signature91)
+        -_resolve_current_depth(Signature91)
+        -_resolve_delegation_depth(Signature92)
         -_is_live_matching_terminal(prev_snap: dict, saved_session: dict) bool
-        -_check_previous_terminal_liveness(Signature92)
-        -_validate_resumed_session(Signature93)
-        -_resolve_launch_cwd(Signature94)
+        -_check_previous_terminal_liveness(Signature93)
+        -_validate_resumed_session(Signature94)
+        -_resolve_launch_cwd(Signature95)
         -_attach_hc_metadata(record: Type53, current_tid: str, current_hc_snapshot: Type5) None
-        -_write_initial_session_record(Signature95)
-        -_build_post_spawn_ready_callback(Signature96)
-        -_execute_role_command(Signature97)
+        -_write_initial_session_record(Signature96)
+        -_build_post_spawn_ready_callback(Signature97)
+        -_execute_role_command(Signature98)
         -_resolve_root_context(resolved_ws: Path, environment: Type42, root: bool) Type55
-        -_prepare_locked_session(Signature98)
-        +launch_role(Signature99)
+        -_prepare_locked_session(Signature99)
+        +launch_role(Signature100)
         -_handle_claude_notification(payload: dict, osc_target: Type3) None
-        -_handle_claude_hook(Signature100)
-        -_handle_codex_hook(Signature101)
+        -_handle_claude_hook(Signature101)
+        -_handle_codex_hook(Signature102)
         -_extract_agy_tool_name(payload: dict) Type3
         -_read_agy_full_line(transcript: Path, index: int, fallback: dict) dict
         -_inspect_agy_entry(path: Path, index: int, raw: str) Type57
         -_agy_reply_from_transcript(transcript_path: object) Type3
-        -_handle_antigravity_hook(Signature102)
+        -_handle_antigravity_hook(Signature103)
         -_parse_hook_payload(raw: str) Type5
         -_run_internal_hook(harness: str, extra: list[str]) None
         -_print_role_list(roles: list[dict], as_json: bool) None
@@ -761,7 +763,7 @@ classDiagram
     class c0029["src/forgetful_factory/agents/adapters/herdr/model_catalog.py"] {
         <<module>>
         -_terminate_group(process: subprocess.Popen, term_grace: float) None
-        -_run_discovery(Signature103)
+        -_run_discovery(Signature104)
         -_parse_pi(stdout: str, stderr: str, returncode: int) list[str]
         -_extract_claude_model_values(models: object) list[str]
         -_extract_claude_models(event: object) Type58
@@ -770,12 +772,12 @@ classDiagram
         -_parse_opencode(stdout: str, _stderr: str, returncode: int) list[str]
         -_split_agy_effort(slug: str) str
         -_parse_antigravity(stdout: str, _stderr: str, returncode: int) list[str]
-        +list_native_models(Signature104)
+        +list_native_models(Signature105)
         +main(argv: Type58) int
     }
     class c0030["HerdrForemanOwner"] {
         <<class>>
-        -__init__(Signature105)
+        -__init__(Signature106)
         +workspace: unknown
         +python: unknown
         +deadlines: unknown
@@ -847,25 +849,25 @@ classDiagram
         +control(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) None
         -_prepare_launch_resources(launch: dict) Type65
         +events_dir#44; self.events_path#44; self._tailer: unknown
-        -_spawn_foreman_target(Signature106)
+        -_spawn_foreman_target(Signature107)
         +state#91;#39;target#39;#93;: unknown
         -_poll_owner_ready_event() bool
         -_wait_for_owner_ready(disconnected: asyncio.Task[bytes]) None
         -_launch_foreman(launch: dict, disconnected: asyncio.Task[bytes]) None
         +pidfd#44; self.startup_warning: unknown
-        -_complete_handover(Signature107)
+        -_complete_handover(Signature108)
         -_remove_control_socket(server: unknown, endpoint: Path, socket_identity: unknown) None
         -_terminate_owned_foreman() None
         -_close_clients() None
-        -_cleanup(Signature108)
+        -_cleanup(Signature109)
         +run(handover: socket.socket, endpoint: Path) None
     }
     class c0032["src/forgetful_factory/agents/adapters/herdr/owner.py"] {
         <<module>>
-        +start_herdr_owner(Signature109)
-        +subprocess_popen_owner(Signature110)
+        +start_herdr_owner(Signature110)
+        +subprocess_popen_owner(Signature111)
         -_reap_unadopted(process: unknown, timeout: float) None
-        +main(Signature111)
+        +main(Signature112)
         -_report_startup_error(handover: socket.socket, error: BaseException) None
         +entrypoint() None
     }
@@ -891,7 +893,7 @@ classDiagram
         +drain_and_truncate_log(tailer: Type63) None
         +remove_events_dir(events_dir: Type12, tailer: Type63) None
         +foreman_role_arg(workspace: Path, environment: Type25) str
-        +foreman_argv(Signature112)
+        +foreman_argv(Signature113)
         -_verify_owned_info(info: dict, target: HerdrTarget) None
         -_kill_and_remove_terminal(client: HerdrClient, terminal_id: str, kill_first: bool) None
         +cleanup_owned_target(client: HerdrClient, target: HerdrTarget, budget: float) None
@@ -899,7 +901,7 @@ classDiagram
     }
     class c0035["HerdrForemanTerminal"] {
         <<class>>
-        -__init__(Signature113)
+        -__init__(Signature114)
         +workspace: unknown
         +python: unknown
         +environment: unknown
@@ -963,7 +965,7 @@ classDiagram
     }
     class c0037["PiAgentTeam"] {
         <<class>>
-        -__init__(Signature114)
+        -__init__(Signature115)
         +workspace: unknown
         +term_grace: unknown
         +role_environment: unknown
@@ -976,7 +978,7 @@ classDiagram
         -_model_catalogs: Type72
         -_managed_memory_selected: Type73
         +prepare_setup_guidance() None
-        +validate_setup(Signature115)
+        +validate_setup(Signature116)
         +validate_bundled_resources(include_memory_extension: bool) None
         -_install_resources() None
         -_protect_runtime() None
@@ -984,10 +986,10 @@ classDiagram
         +save_profile_choice() None
         -_selected_role_harnesses(choices: InitialAgentChoices, execution_enabled: bool) Type74
         -_ensure_herdr_clis(choices: InitialAgentChoices, execution_enabled: bool) None
-        -_validate_role_catalog(Signature116)
-        -_validate_herdr_role_catalogs(Signature117)
-        +prepare_roles(Signature118)
-        +validate_worker_models(Signature119)
+        -_validate_role_catalog(Signature117)
+        -_validate_herdr_role_catalogs(Signature118)
+        +prepare_roles(Signature119)
+        +validate_worker_models(Signature120)
         +choose_shared_profile(requested: Type3, confirm: unknown) str
         +require_pi_home(directory: str) None
         +shared_profile() str
@@ -1018,18 +1020,18 @@ classDiagram
         +validate_depth(pi_home: Type3) None
         -_write_role_templates(grill_me_skill: Type3) None
         -_write_herdr_skills() None
-        -_resolve_owner_and_research_choices(Signature120)
+        -_resolve_owner_and_research_choices(Signature121)
         +prepare(execution_enabled: bool, choices: unknown) None
         -_prepare_foreman_resources(foreman_harness: str, owner_extensions: list[str]) dict
         -_write_foreman_memory(choices: unknown) None
-        -_write_agent(Signature121)
+        -_write_agent(Signature122)
         +validate_guidance(execution_enabled: bool) None
     }
     class c0039["src/forgetful_factory/agents/adapters/pi/coordinator_profiles.py"] {
         <<module>>
         +selected_resources(skills: list[str], extensions: list[str]) dict
         +role_resources(harness: str, skills: list[str], extensions: list[str]) dict
-        -_inherited_effort(Signature122)
+        -_inherited_effort(Signature123)
     }
     class c0040["src/forgetful_factory/agents/adapters/pi/native_home.py"] {
         <<module>>
@@ -1047,7 +1049,7 @@ classDiagram
         <<module>>
         -_digest(data: bytes) str
         +bundled_files(include_agentshell: bool, include_pi_forgetful: bool) Type78
-        +plan_update(Signature123)
+        +plan_update(Signature124)
         -_back_up(update: ResourceUpdate, backups: Path) Path
         +apply_update(update: ResourceUpdate, backups: Path) Type12
     }
@@ -1128,13 +1130,13 @@ classDiagram
         +validate_role_app(harness: str, role: str) None
         -_validate_native_selector(value: str, label: str) str
         -_validate_role_effort(harness: str, effort: Type3, role: str) None
-        -_validate_single_worker(Signature124)
+        -_validate_single_worker(Signature125)
         +validate_workers(configuration: InitialAgentChoices, allow_effortless: bool) None
         +skill_paths(data: dict, field: str) Type40
         -_validate_foreman_memory(configuration: InitialAgentChoices) None
-        -_validate_non_pi_research(Signature125)
+        -_validate_non_pi_research(Signature126)
         -_validate_non_pi_owners(configuration: InitialAgentChoices) None
-        +validate_initial_agents(Signature126)
+        +validate_initial_agents(Signature127)
         +unknown_status(source: str, observation: str) dict
     }
     class c0051["AgentTeam"] {
@@ -1146,7 +1148,7 @@ classDiagram
         +shared_profile() str
         +uses_shared_profile(harnesses: Type75) bool
         +list_models(connection: ForgetfulConnection, harness: str, cwd: Type12) list[str]
-        +prepare_roles(Signature118)
+        +prepare_roles(Signature119)
         +selected_launch(agent_file: str, connection: ForgetfulConnection) dict
         +managed_memory_notice() Type3
         +begin_setup() None
@@ -1172,7 +1174,7 @@ classDiagram
     class c0054["DiscordLink"] {
         <<class>>
         +name: unknown
-        -__init__(Signature127)
+        -__init__(Signature128)
         +settings: unknown
         +env_file: unknown
         +explicit_env_file: unknown
@@ -1288,17 +1290,17 @@ classDiagram
         +loaded_runtime(workspace: Path) Type86
         +build_host(runtime: Type86) SessionHost
         +build_channel(runtime: Type86) TerminalChannel
-        +build_owner(Signature128)
-        +build_tools(Signature129)
-        +build_team(Signature130)
-        +build_initialiser(Signature131)
+        +build_owner(Signature129)
+        +build_tools(Signature130)
+        +build_team(Signature131)
+        +build_initialiser(Signature132)
         +select_ticketing(config: FactoryConfiguration, command_timeout: float) Ticketing
         -_warn(message: str) None
         +build_chat(config: FactoryConfiguration, warn: Type82) Type90
-        +build_watcher(Signature132)
-        +prepare_foreman_launch(Signature133)
-        +build_watch_status(Signature134)
-        +build_start_foreman(Signature135)
+        +build_watcher(Signature133)
+        +prepare_foreman_launch(Signature134)
+        +build_watch_status(Signature135)
+        +build_start_foreman(Signature136)
     }
     class c0065["DeadlinePolicy"] {
         <<class>>
@@ -1326,7 +1328,7 @@ classDiagram
     }
     class c0068["_PiSetupTracker"] {
         <<class>>
-        -__init__(Signature136)
+        -__init__(Signature137)
         +application: unknown
         +args: unknown
         +is_herdr: unknown
@@ -1344,16 +1346,16 @@ classDiagram
         -_parse_arguments() argparse.Namespace
         -_selected_runtime(args: argparse.Namespace) Type86
         -_foreman_model_cwd(workspace: Path, is_herdr: bool, harness: str) Type12
-        -_confirm_discovered_repositories(Signature137)
+        -_confirm_discovered_repositories(Signature138)
         -_select_role_effort(label: str, harness: str, requested: Type3) Type3
         -_select_foreman_effort(args: argparse.Namespace, foreman_harness: str) Type3
-        -_configure_new_factory(Signature138)
-        -_check_existing_connection(Signature139)
-        -_connection(Signature140)
-        -_prepare_foreman(Signature141)
+        -_configure_new_factory(Signature139)
+        -_check_existing_connection(Signature140)
+        -_connection(Signature141)
+        -_prepare_foreman(Signature142)
         -_print_models(models: list[str]) None
         -_select_numbered(label: str, choices: Type96, show_choices: bool, prompt: Type3) str
-        -_select_model(Signature142)
+        -_select_model(Signature143)
         -_confirm_pi_home(home: str, args: argparse.Namespace) bool
         -_install_missing(commands: list[str]) None
         -_choose_existing(args: argparse.Namespace) bool
@@ -1363,36 +1365,36 @@ classDiagram
         -_foreman(args: argparse.Namespace, workspace: Path, deadlines: DeadlinePolicy) int
         -_watch_locked(args: argparse.Namespace, workspace: Path, deadlines: DeadlinePolicy) int
         -_listed_project_id(answer: str, projects: list[dict]) int
-        -_select_project(Signature143)
-        -_owner_choices(Signature144)
+        -_select_project(Signature144)
+        -_owner_choices(Signature145)
         -_worker_arguments(args: argparse.Namespace) dict
-        -_research_choices(Signature145)
+        -_research_choices(Signature146)
         -_prompt_worker(role: str, discover_models: unknown, is_herdr: bool) dict
         -_prompt_workers(discover_models: unknown, is_herdr: bool) dict
         -_select_setup_route(args: argparse.Namespace) bool
-        -_prompt_herdr_owner(Signature146)
-        -_prompt_herdr_research(Signature147)
-        -_prompt_herdr_coordinators(Signature148)
-        -_prompt_coordinator_choices(Signature149)
+        -_prompt_herdr_owner(Signature147)
+        -_prompt_herdr_research(Signature148)
+        -_prompt_herdr_coordinators(Signature149)
+        -_prompt_coordinator_choices(Signature150)
         -_validate_server_memory_target(connection: ForgetfulConnection) None
         -_prompt_foreman_memory_enabled(args: argparse.Namespace) bool
-        -_foreman_memory_choices(Signature150)
+        -_foreman_memory_choices(Signature151)
         -_managed_rest_mapping_available(connection: ForgetfulConnection) bool
-        -_worker_choices(Signature151)
-        -_complete_setup(Signature152)
+        -_worker_choices(Signature152)
+        -_complete_setup(Signature153)
         -_initialise(args: argparse.Namespace, workspace: Path, deadlines: DeadlinePolicy) int
         -_offer_factory_launch(args: argparse.Namespace, workspace: Path) int
         -_validate_setup_owner(args: argparse.Namespace, workspace: Path, state: Type5) None
-        -_finish_existing_setup(Signature153)
-        -_discover_worker_models(Signature154)
-        -_validate_initial_model(Signature155)
+        -_finish_existing_setup(Signature154)
+        -_discover_worker_models(Signature155)
+        -_validate_initial_model(Signature156)
         -_validate_runtime_harness_flags(args: argparse.Namespace, is_herdr: bool) None
         -_choices_harnesses(choices: InitialAgentChoices) list[str]
         -_choose_initial_foreman_harness(args: argparse.Namespace, is_herdr: bool) str
-        -_finalize_initial_setup(Signature156)
-        -_start_initial_setup(Signature157)
-        -_initialise_locked(Signature158)
-        -_launch_setup_foreman(Signature159)
+        -_finalize_initial_setup(Signature157)
+        -_start_initial_setup(Signature158)
+        -_initialise_locked(Signature159)
+        -_launch_setup_foreman(Signature160)
         +main(deadlines: DeadlinePolicy) int
     }
     class c0070["src/forgetful_factory/cli/numbered_selection.py"] {
@@ -1402,8 +1404,8 @@ classDiagram
     class c0071["src/forgetful_factory/cli/resource_update.py"] {
         <<module>>
         -_report(update: unknown, force: bool) None
-        -_refresh_role_runtime(Signature160)
-        +update_resources(Signature161)
+        -_refresh_role_runtime(Signature161)
+        +update_resources(Signature162)
     }
     class c0072["WatchOutput"] {
         <<class>>
@@ -1560,7 +1562,7 @@ classDiagram
     }
     class c0091["ScaffoldProblem"] {
         <<class>>
-        -__init__(Signature162)
+        -__init__(Signature163)
         +code: unknown
         +plan_id: unknown
         +plan_ids: unknown
@@ -1585,7 +1587,7 @@ classDiagram
         +clear(subject: str) None
         +note(subject: str, error: FactoryError) None
         +last_diagnostic#91;subject#93;: unknown
-        +send(Signature163)
+        +send(Signature164)
         +sent#91;subject#93;: unknown
     }
     class c0095["src/forgetful_factory/factory/model/watcher_problems.py"] {
@@ -1689,7 +1691,7 @@ classDiagram
     }
     class c0107["CleanupCompleted"] {
         <<class>>
-        -__init__(Signature164)
+        -__init__(Signature165)
         +records: unknown
         +ticketing: unknown
         +worktrees: unknown
@@ -1703,8 +1705,8 @@ classDiagram
         -_references(inventory: list[dict], plans: list[dict]) Type112
         -_open(plan: dict) bool
         -_plan_identity(plan_id: int, reference: str) CleanupPlan
-        -_finish_plans(Signature165)
-        -_claim_indexes(Signature166)
+        -_finish_plans(Signature166)
+        -_claim_indexes(Signature167)
         -_read_plans(inventory: list[dict], alerts: WatcherAlerts) Type115
         -_candidates(plans: list[dict], tasks: Type114, alerts: WatcherAlerts) Type116
         -_candidate(plan: dict, tasks: list[dict]) CompletedWork
@@ -1716,10 +1718,10 @@ classDiagram
         -_task_mappings(task: dict) list[dict]
         -_validate_claim_mapping(mapping: object) None
         -_overlaps(mapping: dict, claims: dict) bool
-        -_dispose(Signature167)
+        -_dispose(Signature168)
         -_order(work: CompletedWork, mapping: dict) tuple
         -_check_namespaces(mappings: list[dict], identities: Type6) None
-        -_mapping_identity(Signature168)
+        -_mapping_identity(Signature169)
         -_is_confirmed(plan_id: int, reference: str, mapping: dict, workspace: Type3) bool
         -_still_completed(work: CompletedWork) bool
     }
@@ -1743,12 +1745,12 @@ classDiagram
     }
     class c0112["src/forgetful_factory/factory/services/definition_of_done.py"] {
         <<module>>
-        +agree_definition_of_done(Signature169)
+        +agree_definition_of_done(Signature170)
         -_deployment_agreement(answer: str, ask: Type118, say: Type82) str
     }
     class c0113["FactoryRecords"] {
         <<class>>
-        -__init__(Signature170)
+        -__init__(Signature171)
         +planning: unknown
         +workspace: unknown
         +config: unknown
@@ -1766,7 +1768,7 @@ classDiagram
     }
     class c0114["InitialiseFactory"] {
         <<class>>
-        -__init__(Signature171)
+        -__init__(Signature172)
         +tracking: unknown
         +storage: unknown
         +repositories: unknown
@@ -1774,7 +1776,7 @@ classDiagram
         +team: unknown
         +planning: unknown
         +tools: unknown
-        +prepare_foreman(Signature172)
+        +prepare_foreman(Signature173)
         +check_foreman(config: FactoryConfiguration, login: bool) str
         +load_existing(paths: Type94, labels: Type58) Type103
         +discover(workspace: Path) list[Path]
@@ -1791,7 +1793,7 @@ classDiagram
     }
     class c0116["ScaffoldIssue"] {
         <<class>>
-        -__init__(Signature173)
+        -__init__(Signature174)
         +planning: unknown
         +worktrees: unknown
         +workspace: unknown
@@ -1804,19 +1806,19 @@ classDiagram
         -_initial_mappings(issue: Ticket) list[dict]
         +preflight(issue: Ticket) list[dict]
         -_prepare_plan(issue: Ticket, plan: dict, initial_mappings: list[dict]) Type5
-        -_setup_ownership(Signature174)
+        -_setup_ownership(Signature175)
         -_ensure_setup_worktrees(mappings: list[dict], tasks: list[dict]) None
-        -_create_ownership(Signature175)
+        -_create_ownership(Signature176)
         +lookup(issue: Ticket) Type1
         -_create_plan(issue: Ticket) dict
         +unfinished() list[dict]
         +recover(plan_id: int, external_ref: str, issue: Type128, task_ids: Type107) Type127
         -_recovery_plan(plan_id: int, external_ref: str) dict
-        -_validate_recovery_candidates(Signature176)
+        -_validate_recovery_candidates(Signature177)
         -_sole_recovery_owner(owners: list[dict], context: dict) dict
         -_is_unfinished_factory_plan(summary: dict, prefixes: set[str]) bool
         -_ensure_worktrees(mappings: list[dict], recorded: bool) None
-        -_ensure_validated_mapping(Signature177)
+        -_ensure_validated_mapping(Signature178)
         -_ensure_mapping(repository: unknown, mapping: dict, recorded: bool) None
     }
     class c0117["src/forgetful_factory/factory/services/scaffold_issue.py"] {
@@ -1825,7 +1827,7 @@ classDiagram
     }
     class c0118["StartForeman"] {
         <<class>>
-        -__init__(Signature178)
+        -__init__(Signature179)
         +lease: unknown
         +owner: unknown
         +channel: unknown
@@ -1844,41 +1846,41 @@ classDiagram
     }
     class c0120["WatchFactory"] {
         <<class>>
-        -__init__(Signature179)
+        -__init__(Signature180)
         +tracking: unknown
         +relay: unknown
         +terminal: unknown
         +scaffold: unknown
         +cleanup: unknown
-        +run(Signature180)
-        -_watch(Signature181)
+        +run(Signature181)
+        -_watch(Signature182)
         -_check_pending_repositories(state: _WatchState, alerts: WatcherAlerts) None
         -_check_planning_access(state: _WatchState, alerts: WatcherAlerts, report: Type82) bool
         -_load_inventory(state: _WatchState, alerts: WatcherAlerts) bool
-        -_remember_inventory_candidate(Signature182)
+        -_remember_inventory_candidate(Signature183)
         -_recover_blocked(state: _WatchState, alerts: WatcherAlerts, report: Type82) Type133
-        -_recover_work(Signature183)
-        -_handle_recovery_repository_problem(Signature184)
-        -_handle_recovery_read_problem(Signature185)
+        -_recover_work(Signature184)
+        -_handle_recovery_repository_problem(Signature185)
+        -_handle_recovery_read_problem(Signature186)
         -_remember_task_ids(work: BlockedWork, task_ids: Type107) None
-        -_complete_recovery(Signature186)
-        -_read_sources(Signature187)
-        -_process_sources(Signature188)
-        -_process_source(Signature189)
-        -_baseline_source(Signature190)
-        -_repository_for_source(Signature191)
-        -_include_pending_lookups(Signature192)
-        -_process_issues(Signature193)
+        -_complete_recovery(Signature187)
+        -_read_sources(Signature188)
+        -_process_sources(Signature189)
+        -_process_source(Signature190)
+        -_baseline_source(Signature191)
+        -_repository_for_source(Signature192)
+        -_include_pending_lookups(Signature193)
+        -_process_issues(Signature194)
         -_skip_issue(issue: Ticket, state: _WatchState, attempted: set[str]) bool
-        -_process_issue(Signature194)
-        -_handle_intake_repository_problem(Signature195)
-        -_handle_intake_read_problem(Signature196)
-        -_handle_intake_scaffold_problem(Signature197)
-        -_complete_intake(Signature198)
+        -_process_issue(Signature195)
+        -_handle_intake_repository_problem(Signature196)
+        -_handle_intake_read_problem(Signature197)
+        -_handle_intake_scaffold_problem(Signature198)
+        -_complete_intake(Signature199)
         -_sole_task_id(task_ids: Type107) Type1
         -_alert_plan(alerts: WatcherAlerts, work: BlockedWork, error: ScaffoldProblem) None
-        -_submit(Signature199)
-        -_read_issues(Signature200)
+        -_submit(Signature200)
+        -_read_issues(Signature201)
     }
     class c0121["_WatchState"] {
         <<class>>
@@ -1904,7 +1906,7 @@ classDiagram
     }
     class c0123["WatchStatus"] {
         <<class>>
-        -__init__(Signature201)
+        -__init__(Signature202)
         +plain: unknown
         +owner: unknown
         +storage: unknown
@@ -1948,7 +1950,7 @@ classDiagram
     }
     class c0129["src/forgetful_factory/planning/adapters/forgetful/connection.py"] {
         <<module>>
-        +role_environment(Signature202)
+        +role_environment(Signature203)
         -_catalog_tools(catalog: object) dict
     }
     class c0130["ForgetfulInstall"] {
@@ -1969,7 +1971,7 @@ classDiagram
     }
     class c0131["ForgetfulPlanStore"] {
         <<class>>
-        -__init__(Signature203)
+        -__init__(Signature204)
         +cli: unknown
         +connection: unknown
         +execution_enabled: unknown
@@ -2271,7 +2273,7 @@ classDiagram
         +sync_fingerprint(inputs: Type41) str
         +runtime_ready(runtime: Path, inputs: Type41, probe: str, term_grace: float) bool
         +install_environment(extra: Type8) Type6
-        +run_install(Signature204)
+        +run_install(Signature205)
         +check_uv(workspace: Path, term_grace: float) None
         +require_manager(manager: str) None
         +install_locks(directory: Path, names: Type40) str
@@ -2301,7 +2303,7 @@ classDiagram
         <<module>>
         -_close_capture_streams(process: subprocess.Popen) None
         -_terminate_owned_process(process: subprocess.Popen, term_grace: float) None
-        +run_owned(Signature205)
+        +run_owned(Signature206)
     }
     class c0160["src/forgetful_factory/shared/validation.py"] {
         <<module>>
@@ -2404,12 +2406,12 @@ classDiagram
         -_verify_removed(repository: str, branch: str, path: str, remote: str) None
         +ensure(repository: str, branch: str, path: str, recorded: bool, remote: str) None
         -_inspect(repository: str, branch: str, path: str, recorded: bool, remote: str) Type147
-        -_validate_registered_worktree(Signature206)
+        -_validate_registered_worktree(Signature207)
         -_validate_registration(target: Path, branch: str, path: str, match: dict) None
         -_validate_common_directory(root: Path, target: Path, path: str) str
         -_validate_target_identity(target: Path, path: str, match: dict, expected: str) None
         +dispose(repository: str, branch: str, path: str, remote: str, target_branch: str) None
-        -_disposal_state(Signature207)
+        -_disposal_state(Signature208)
         -_validate_disposal_origin(root: Path, remote: str, path: str) None
         -_validate_disposal_path(root: Path, target: Path, repository: str, path: str) None
         -_validate_disposal_refs(root: Path, branch: str, target_branch: str, path: str) None
@@ -2559,7 +2561,7 @@ classDiagram
     c0028 ..> c0017 : 8 relationships (see list)
     c0028 ..> c0020 : 5 relationships (see list)
     c0028 ..> c0027 : 23 relationships (see list)
-    c0028 ..> c0028 : 138 relationships (see list)
+    c0028 ..> c0028 : 141 relationships (see list)
     c0028 ..> c0033 : 3 relationships (see list)
     c0028 ..> c0040 : _enforce_pi_consent() calls saved_pi_home()
     c0028 ..> c0044 : _resolve_role_skills() calls selected_skill_files()
@@ -3246,7 +3248,7 @@ classDiagram
 - c0025: `_UnexpectedEof` — `src/forgetful_factory/agents/adapters/herdr/client.py`:945
 - c0026: `src/forgetful_factory/agents/adapters/herdr/client.py` —
   `src/forgetful_factory/agents/adapters/herdr/client.py`:1
-- c0027: `RoleDefinition` — `src/forgetful_factory/agents/adapters/herdr/launcher.py`:348
+- c0027: `RoleDefinition` — `src/forgetful_factory/agents/adapters/herdr/launcher.py`:366
 - c0028: `src/forgetful_factory/agents/adapters/herdr/launcher.py` —
   `src/forgetful_factory/agents/adapters/herdr/launcher.py`:1
 - c0029: `src/forgetful_factory/agents/adapters/herdr/model_catalog.py` —
@@ -4128,6 +4130,7 @@ classDiagram
 - c0028 ..> c0028: `_build_opencode_command() calls _snapshot_env_baseline()`
 - c0028 ..> c0028: `_build_pi_command() calls _append_pi_isolation_flags()`
 - c0028 ..> c0028: `_build_pi_command() calls _local_path()`
+- c0028 ..> c0028: `_build_pi_command() calls _pi_extension_source()`
 - c0028 ..> c0028: `_check_previous_terminal_liveness() calls _inspect_previous_terminal()`
 - c0028 ..> c0028: `_check_previous_terminal_liveness() calls _is_live_matching_terminal()`
 - c0028 ..> c0028: `_execute_role_command() calls _build_post_spawn_ready_callback()`
@@ -4168,6 +4171,7 @@ classDiagram
 - c0028 ..> c0028: `_merge_saved_root_env() calls _read_private_json()`
 - c0028 ..> c0028: `_merge_saved_root_env() calls _runtime_directory()`
 - c0028 ..> c0028: `_open_agy_pty() calls _copy_winsize()`
+- c0028 ..> c0028: `_pi_extension_source() calls _js_hook_preamble()`
 - c0028 ..> c0028: `_prepare_locked_session() calls _lock_session_file()`
 - c0028 ..> c0028: `_prepare_locked_session() calls _read_session_record()`
 - c0028 ..> c0028: `_prepare_locked_session() calls _resolve_launch_cwd()`
@@ -4236,6 +4240,7 @@ classDiagram
 - c0028 ..> c0028: `format_osc7501() calls _encode_b64()`
 - c0028 ..> c0028: `format_osc7501() calls _normalize_app()`
 - c0028 ..> c0028: `herdr_role_launcher() calls _runtime_directory()`
+- c0028 ..> c0028: `launch_role() calls _child_reporting_guidance()`
 - c0028 ..> c0028: `launch_role() calls _enforce_pi_consent()`
 - c0028 ..> c0028: `launch_role() calls _execute_role_command()`
 - c0028 ..> c0028: `launch_role() calls _load_role_dir()`
@@ -6851,306 +6856,309 @@ classDiagram
   RoleDefinition, launch_cwd: Path, session_id: str, child_depth: int, is_root: bool, events_file:
   str | None, osc_target: str | None, session_file: str | None) dict[str, str]`
 - Signature74: `-_role_guidance_text(role: RoleDefinition, launch_cwd: Path,
-  include_local_agents_md: bool, include_append_system: bool) str`
-- Signature75: `-_append_pi_isolation_flags(command: list[str], role: RoleDefinition, launch_cwd:
+  include_local_agents_md: bool, include_append_system: bool, child_reporting: str | None) str`
+- Signature75: `-_prompt_with_skills(role: RoleDefinition, launch_cwd: Path, prompt: str | None,
+  child_reporting: str | None) str | None`
+- Signature76: `-_append_pi_isolation_flags(command: list[str], role: RoleDefinition, launch_cwd:
   Path, env: dict[str, str]) None`
-- Signature76: `-_build_pi_command(role: RoleDefinition, launch_cwd: Path, hook_dir: Path, env:
-  dict[str, str], auto_approve: bool, native_session_id: str, is_resume: bool, prompt: str | None)
-  list[str]`
-- Signature77: `-_build_claude_command(role: RoleDefinition, launch_cwd: Path, hook_dir: Path, env:
-  dict[str, str], auto_approve: bool, native_session_id: str, is_resume: bool, prompt: str | None)
-  list[str]`
-- Signature78: `-_build_codex_command(role: RoleDefinition, launch_cwd: Path, _hook_dir: Path, _env:
-  dict[str, str], auto_approve: bool, native_session_id: str, is_resume: bool, prompt: str | None)
-  list[str]`
-- Signature79: `-_prepare_opencode_config(role: RoleDefinition, launch_cwd: Path, plugin: Path, env:
-  dict[str, str]) str`
-- Signature80: `-_build_opencode_command(role: RoleDefinition, launch_cwd: Path, hook_dir: Path,
+- Signature77: `-_build_pi_command(role: RoleDefinition, launch_cwd: Path, hook_dir: Path, env:
+  dict[str, str], auto_approve: bool, native_session_id: str, is_resume: bool, prompt: str | None,
+  child_reporting: str | None) list[str]`
+- Signature78: `-_build_claude_command(role: RoleDefinition, launch_cwd: Path, hook_dir: Path, env:
+  dict[str, str], auto_approve: bool, native_session_id: str, is_resume: bool, prompt: str | None,
+  child_reporting: str | None) list[str]`
+- Signature79: `-_build_codex_command(role: RoleDefinition, launch_cwd: Path, _hook_dir: Path, _env:
+  dict[str, str], auto_approve: bool, native_session_id: str, is_resume: bool, prompt: str | None,
+  child_reporting: str | None) list[str]`
+- Signature80: `-_prepare_opencode_config(role: RoleDefinition, launch_cwd: Path, plugin: Path, env:
+  dict[str, str], child_reporting_file: Path | None) str`
+- Signature81: `-_build_opencode_command(role: RoleDefinition, launch_cwd: Path, hook_dir: Path,
   env: dict[str, str], auto_approve: bool, native_session_id: str, is_resume: bool, prompt: str |
-  None) list[str]`
-- Signature81: `-_build_antigravity_command(role: RoleDefinition, launch_cwd: Path, hook_dir: Path,
+  None, child_reporting: str | None) list[str]`
+- Signature82: `-_build_antigravity_command(role: RoleDefinition, launch_cwd: Path, hook_dir: Path,
   env: dict[str, str], auto_approve: bool, native_session_id: str, is_resume: bool, prompt: str |
-  None) list[str]`
-- Signature82: `-_run_subprocess(command: list[str], cwd: Path, env: dict[str, str], role_name: str,
+  None, child_reporting: str | None) list[str]`
+- Signature83: `-_run_subprocess(command: list[str], cwd: Path, env: dict[str, str], role_name: str,
   on_ready: Callable[[], None] | None) int`
-- Signature83: `-_read_pty_master(master: int, stdout_fd: int, state: AgyPtyCompactionState,
+- Signature84: `-_read_pty_master(master: int, stdout_fd: int, state: AgyPtyCompactionState,
   emit_idle: Callable[[], None]) bool`
-- Signature84: `-_read_pty_stdin(stdin_fd: int, pending_to_master: bytearray, state:
+- Signature85: `-_read_pty_stdin(stdin_fd: int, pending_to_master: bytearray, state:
   AgyPtyCompactionState, emit_working: Callable[[str | None], None]) bool`
-- Signature85: `-_maybe_fire_pty_ready(on_ready: Callable[[], None] | None, ready_fired: bool,
+- Signature86: `-_maybe_fire_pty_ready(on_ready: Callable[[], None] | None, ready_fired: bool,
   ready_deadline: float, process: subprocess.Popen) bool`
-- Signature86: `-_should_stop_pty(process: subprocess.Popen, pending_to_master: bytearray, master:
+- Signature87: `-_should_stop_pty(process: subprocess.Popen, pending_to_master: bytearray, master:
   int) bool`
-- Signature87: `-_pump_agy_pty_step(master: int, stdin_fd: int, stdout_fd: int, pending_to_master:
+- Signature88: `-_pump_agy_pty_step(master: int, stdin_fd: int, stdout_fd: int, pending_to_master:
   bytearray, stdin_open: bool, state: AgyPtyCompactionState, emit_working: Callable[[str | None],
   None], emit_idle: Callable[[], None], wait_step: float) tuple[bool, bool]`
-- Signature88: `-_pump_agy_pty(process: subprocess.Popen, master: int, stdin_fd: int, stdout_fd:
+- Signature89: `-_pump_agy_pty(process: subprocess.Popen, master: int, stdin_fd: int, stdout_fd:
   int, state: AgyPtyCompactionState, on_ready: Callable[[], None] | None) tuple[int, bool]`
-- Signature89: `-_run_agy_pty(command: list[str], cwd: Path, env: dict[str, str], role_name: str,
+- Signature90: `-_run_agy_pty(command: list[str], cwd: Path, env: dict[str, str], role_name: str,
   osc_target: str | None, on_ready: Callable[[], None] | None, compact_signal: Path | None,
   compact_meta: Path | None) int`
-- Signature90: `-_resolve_current_depth(resolved_ws: Path, effective_env: Mapping[str, str],
+- Signature91: `-_resolve_current_depth(resolved_ws: Path, effective_env: Mapping[str, str],
   current_tid: str, current_hc_snapshot: dict | None, hc_parent_id: str | None, expected_core: str |
   None) int`
-- Signature91: `-_resolve_delegation_depth(resolved_ws: Path, effective_env: Mapping[str, str],
+- Signature92: `-_resolve_delegation_depth(resolved_ws: Path, effective_env: Mapping[str, str],
   is_root: bool, current_tid: str, current_hc_snapshot: dict | None, hc_parent_id: str | None,
   expected_core: str | None) int`
-- Signature92: `-_check_previous_terminal_liveness(resolved_ws: Path, resume_id: str, saved_session:
+- Signature93: `-_check_previous_terminal_liveness(resolved_ws: Path, resume_id: str, saved_session:
   dict, current_tid: str, effective_env: Mapping[str, str]) None`
-- Signature93: `-_validate_resumed_session(resolved_ws: Path, resume_id: str | None, saved_session:
+- Signature94: `-_validate_resumed_session(resolved_ws: Path, resume_id: str | None, saved_session:
   dict | None, role: RoleDefinition, current_tid: str, effective_env: Mapping[str, str]) None`
-- Signature94: `-_resolve_launch_cwd(cwd: Path | None, resume_id: str | None, saved_session: dict |
+- Signature95: `-_resolve_launch_cwd(cwd: Path | None, resume_id: str | None, saved_session: dict |
   None, role: RoleDefinition, resolved_ws: Path) Path`
-- Signature95: `-_write_initial_session_record(resolved_ws: Path, session_id: str, resume_id: str |
+- Signature96: `-_write_initial_session_record(resolved_ws: Path, session_id: str, resume_id: str |
   None, saved_session: dict | None, role: RoleDefinition, launch_cwd: Path, current_tid: str,
   current_hc_snapshot: dict | None) tuple[Path, str]`
-- Signature96: `-_build_post_spawn_ready_callback(role: RoleDefinition, events_path: str | None,
+- Signature97: `-_build_post_spawn_ready_callback(role: RoleDefinition, events_path: str | None,
   osc_target: str | None, session_id: str, prompt: str | None) Callable[[], None] | None`
-- Signature97: `-_execute_role_command(role: RoleDefinition, launch_cwd: Path, child_env: dict[str,
+- Signature98: `-_execute_role_command(role: RoleDefinition, launch_cwd: Path, child_env: dict[str,
   str], auto_approve: bool, native_session_id: str, is_resume: bool, prompt: str | None,
-  events_path: str | None, osc_target: str | None, session_id: str) int`
-- Signature98: `-_prepare_locked_session(resolved_ws: Path, session_id: str, resume_id: str | None,
+  events_path: str | None, osc_target: str | None, session_id: str, child_reporting: str | None)
+  int`
+- Signature99: `-_prepare_locked_session(resolved_ws: Path, session_id: str, resume_id: str | None,
   role: RoleDefinition, cwd: Path | None, current_tid: str, current_hc_snapshot: dict | None,
   effective_env: Mapping[str, str]) tuple[Path, Path, str]`
-- Signature99: `+launch_role(role_arg: str, workspace: Path | None, cwd: Path | None, auto_approve:
+- Signature100: `+launch_role(role_arg: str, workspace: Path | None, cwd: Path | None, auto_approve:
   bool, events_file: str | None, resume_id: str | None, prompt: str | None, root: bool, environment:
   Mapping[str, str]) int`
-- Signature100: `-_handle_claude_hook(payload: dict, events_file: str | None, osc_target: str |
+- Signature101: `-_handle_claude_hook(payload: dict, events_file: str | None, osc_target: str |
   None, session_file: str | None) None`
-- Signature101: `-_handle_codex_hook(payload: dict, events_file: str | None, osc_target: str | None,
+- Signature102: `-_handle_codex_hook(payload: dict, events_file: str | None, osc_target: str | None,
   session_file: str | None) None`
-- Signature102: `-_handle_antigravity_hook(payload: dict, events_file: str | None, osc_target: str |
+- Signature103: `-_handle_antigravity_hook(payload: dict, events_file: str | None, osc_target: str |
   None, session_file: str | None) str`
-- Signature103: `-_run_discovery(command: list[str], cwd: Path, environment: Mapping[str, str],
+- Signature104: `-_run_discovery(command: list[str], cwd: Path, environment: Mapping[str, str],
   harness: str, term_grace: float, input_data: str | None, timeout: float) tuple[int, str, str]`
-- Signature104: `+list_native_models(harness: str, cwd: Path, environment: Mapping[str, str],
+- Signature105: `+list_native_models(harness: str, cwd: Path, environment: Mapping[str, str],
   term_grace: float) list[str]`
-- Signature105: `-__init__(workspace: Path, python: str, deadlines: AgentShellLifecycleDeadlines,
+- Signature106: `-__init__(workspace: Path, python: str, deadlines: AgentShellLifecycleDeadlines,
   host: SessionHost) None`
-- Signature106: `-_spawn_foreman_target(argv: list[str], launch_cwd: str, session_name: str, labels:
+- Signature107: `-_spawn_foreman_target(argv: list[str], launch_cwd: str, session_name: str, labels:
   dict[str, str], disconnected: asyncio.Task[bytes]) HerdrTarget`
-- Signature107: `-_complete_handover(writer: asyncio.StreamWriter, disconnected:
+- Signature108: `-_complete_handover(writer: asyncio.StreamWriter, disconnected:
   asyncio.Task[bytes]) None`
-- Signature108: `-_cleanup(server: unknown, endpoint: Path, socket_identity: unknown, disconnected:
+- Signature109: `-_cleanup(server: unknown, endpoint: Path, socket_identity: unknown, disconnected:
   asyncio.Task[bytes] | None) None`
-- Signature109: `+start_herdr_owner(workspace: Path, python: str, environment: dict[str, str],
+- Signature110: `+start_herdr_owner(workspace: Path, python: str, environment: dict[str, str],
   launch: dict, deadlines: AgentShellLifecycleDeadlines, host: SessionHost) dict`
-- Signature110: `+subprocess_popen_owner(workspace: Path, python: str, child_fd: int, log: unknown,
+- Signature111: `+subprocess_popen_owner(workspace: Path, python: str, child_fd: int, log: unknown,
   environment: dict[str, str]) unknown`
-- Signature111: `+main(workspace: Path, python: str, directory: Path, endpoint: Path, handover:
+- Signature112: `+main(workspace: Path, python: str, directory: Path, endpoint: Path, handover:
   socket.socket) None`
-- Signature112: `+foreman_argv(workspace: Path, python: str, environment: Mapping[str, str] | None,
+- Signature113: `+foreman_argv(workspace: Path, python: str, environment: Mapping[str, str] | None,
   events_path: Path, cwd: str | None, prompt: str | None) list[str]`
-- Signature113: `-__init__(workspace: Path, python: str, environment: dict[str, str] | None, prompt:
+- Signature114: `-__init__(workspace: Path, python: str, environment: dict[str, str] | None, prompt:
   str | None, cwd: str | None, deadlines: AgentShellLifecycleDeadlines, host: SessionHost, channel:
   Channel, replies: bool, output: Callable[[str], None] | None, **_unused_launch: object) None`
-- Signature114: `-__init__(workspace: Path, term_grace: float, role_environment:
+- Signature115: `-__init__(workspace: Path, term_grace: float, role_environment:
   Callable[[ForgetfulConnection, str | None], dict[str, str]], missing_tools:
   Callable[[ForgetfulConnection], list[str]], runtime_kind: str) unknown`
-- Signature115: `+validate_setup(connection: ForgetfulConnection, include_home_system_prompt: bool,
+- Signature116: `+validate_setup(connection: ForgetfulConnection, include_home_system_prompt: bool,
   include_memory_extension: bool, foreman_agent_file: str | None) None`
-- Signature116: `-_validate_role_catalog(connection: ForgetfulConnection, role_name: str, harness:
+- Signature117: `-_validate_role_catalog(connection: ForgetfulConnection, role_name: str, harness:
   str, model: str, label: str) None`
-- Signature117: `-_validate_herdr_role_catalogs(choices: InitialAgentChoices, connection:
+- Signature118: `-_validate_herdr_role_catalogs(choices: InitialAgentChoices, connection:
   ForgetfulConnection) None`
-- Signature118: `+prepare_roles(choices: InitialAgentChoices, execution_enabled: bool, repositories:
+- Signature119: `+prepare_roles(choices: InitialAgentChoices, execution_enabled: bool, repositories:
   Sequence[str], connection: ForgetfulConnection) None`
-- Signature119: `+validate_worker_models(choices: InitialAgentChoices, repositories: Sequence[str],
+- Signature120: `+validate_worker_models(choices: InitialAgentChoices, repositories: Sequence[str],
   connection: ForgetfulConnection) None`
-- Signature120: `-_resolve_owner_and_research_choices(choices: unknown, foreman_harness: str,
+- Signature121: `-_resolve_owner_and_research_choices(choices: unknown, foreman_harness: str,
   foreman_effort: str | None) tuple[str, str | None, str | None, str, str | None, str | None]`
-- Signature121: `-_write_agent(name: unknown, agent_type: unknown, model: unknown, effort: unknown,
+- Signature122: `-_write_agent(name: unknown, agent_type: unknown, model: unknown, effort: unknown,
   description: unknown, children: unknown, resources: unknown) unknown`
-- Signature122: `-_inherited_effort(harness: str, explicit_effort: str | None, fallback_harness:
+- Signature123: `-_inherited_effort(harness: str, explicit_effort: str | None, fallback_harness:
   str, fallback_effort: str | None) str | None`
-- Signature123: `+plan_update(directory: Path, include_agentshell: bool, include_pi_forgetful: bool)
+- Signature124: `+plan_update(directory: Path, include_agentshell: bool, include_pi_forgetful: bool)
   ResourceUpdate`
-- Signature124: `-_validate_single_worker(configuration: InitialAgentChoices, role: str,
+- Signature125: `-_validate_single_worker(configuration: InitialAgentChoices, role: str,
   allow_effortless: bool) None`
-- Signature125: `-_validate_non_pi_research(configuration: InitialAgentChoices, owner_harness: str,
+- Signature126: `-_validate_non_pi_research(configuration: InitialAgentChoices, owner_harness: str,
   effective_owner_effort: str | None) None`
-- Signature126: `+validate_initial_agents(configuration: InitialAgentChoices, allow_non_pi_owners:
+- Signature127: `+validate_initial_agents(configuration: InitialAgentChoices, allow_non_pi_owners:
   bool) None`
-- Signature127: `-__init__(settings: DiscordSettings, env_file: Path, explicit_env_file: bool, warn:
+- Signature128: `-__init__(settings: DiscordSettings, env_file: Path, explicit_env_file: bool, warn:
   Callable[[str], None], command: tuple[str, ...] | list[str], environment: Mapping[str, str],
   close_wait: float) unknown`
-- Signature128: `+build_owner(workspace: Path, python: str, deadlines: DeadlinePolicy, runtime:
+- Signature129: `+build_owner(workspace: Path, python: str, deadlines: DeadlinePolicy, runtime:
   RuntimeSettings | None) AgentShellOwner | HerdrForemanOwner`
-- Signature129: `+build_tools(workspace: Path, connection: ForgetfulConnection, term_grace: float,
+- Signature130: `+build_tools(workspace: Path, connection: ForgetfulConnection, term_grace: float,
   runtime: RuntimeSettings | None, harnesses: tuple[str | None, ...], foreman_agent_file: str |
   None) unknown`
-- Signature130: `+build_team(workspace: Path, term_grace: float, runtime: RuntimeSettings | None,
+- Signature131: `+build_team(workspace: Path, term_grace: float, runtime: RuntimeSettings | None,
   foreman_agent_file: str | None) PiAgentTeam`
-- Signature131: `+build_initialiser(workspace: Path, deadlines: DeadlinePolicy, runtime:
+- Signature132: `+build_initialiser(workspace: Path, deadlines: DeadlinePolicy, runtime:
   RuntimeSettings | None, harnesses: tuple[str | None, ...] | Callable[[], tuple[str | None, ...]])
   InitialiseFactory`
-- Signature132: `+build_watcher(python: str, config: FactoryConfiguration, workspace: Path,
+- Signature133: `+build_watcher(python: str, config: FactoryConfiguration, workspace: Path,
   terminal: unknown, deadlines: DeadlinePolicy, observation: unknown, warn: Callable[[str], None],
   chat_interval: float, pi_output: Callable[[str], None] | None) WatchFactory`
-- Signature133: `+prepare_foreman_launch(config: FactoryConfiguration, workspace: Path, complete:
+- Signature134: `+prepare_foreman_launch(config: FactoryConfiguration, workspace: Path, complete:
   unknown, term_grace: float) unknown`
-- Signature134: `+build_watch_status(workspace: Path, python: str, deadlines: DeadlinePolicy,
+- Signature135: `+build_watch_status(workspace: Path, python: str, deadlines: DeadlinePolicy,
   runtime: RuntimeSettings | None) WatchStatus`
-- Signature135: `+build_start_foreman(workspace: Path, python: str, deadlines: DeadlinePolicy,
+- Signature136: `+build_start_foreman(workspace: Path, python: str, deadlines: DeadlinePolicy,
   runtime: RuntimeSettings | None) StartForeman`
-- Signature136: `-__init__(application: InitialiseFactory, args: argparse.Namespace, is_herdr: bool,
+- Signature137: `-__init__(application: InitialiseFactory, args: argparse.Namespace, is_herdr: bool,
   active: list[str | None]) None`
-- Signature137: `-_confirm_discovered_repositories(application: InitialiseFactory, workspace: Path)
+- Signature138: `-_confirm_discovered_repositories(application: InitialiseFactory, workspace: Path)
   list[Path]`
-- Signature138: `-_configure_new_factory(application: InitialiseFactory, workspace: Path, args:
+- Signature139: `-_configure_new_factory(application: InitialiseFactory, workspace: Path, args:
   argparse.Namespace, paths: list[Path] | None, connection: ForgetfulConnection, home: str | None,
   runtime: RuntimeSettings | None, foreman_harness: str) tuple[FactoryConfiguration,
   InitialAgentChoices]`
-- Signature139: `-_check_existing_connection(args: argparse.Namespace, existing:
+- Signature140: `-_check_existing_connection(args: argparse.Namespace, existing:
   ForgetfulConnection, executable: str | None) None`
-- Signature140: `-_connection(args: argparse.Namespace, workspace: Path, existing:
+- Signature141: `-_connection(args: argparse.Namespace, workspace: Path, existing:
   ForgetfulConnection | None) ForgetfulConnection`
-- Signature141: `-_prepare_foreman(application: unknown, connection: unknown, args: unknown,
+- Signature142: `-_prepare_foreman(application: unknown, connection: unknown, args: unknown,
   prepared: unknown) unknown`
-- Signature142: `-_select_model(application: unknown, connection: unknown, home: str | None,
+- Signature143: `-_select_model(application: unknown, connection: unknown, home: str | None,
   requested: str | None, owner: str | None, harness: str, cwd: Path | None) str`
-- Signature143: `-_select_project(application: InitialiseFactory, connection: ForgetfulConnection,
+- Signature144: `-_select_project(application: InitialiseFactory, connection: ForgetfulConnection,
   workspace: Path) int`
-- Signature144: `-_owner_choices(args: argparse.Namespace, choices: InitialAgentChoices)
+- Signature145: `-_owner_choices(args: argparse.Namespace, choices: InitialAgentChoices)
   InitialAgentChoices`
-- Signature145: `-_research_choices(args: argparse.Namespace, config: InitialAgentChoices)
+- Signature146: `-_research_choices(args: argparse.Namespace, config: InitialAgentChoices)
   InitialAgentChoices`
-- Signature146: `-_prompt_herdr_owner(args: argparse.Namespace, config: InitialAgentChoices,
+- Signature147: `-_prompt_herdr_owner(args: argparse.Namespace, config: InitialAgentChoices,
   discover_models: unknown) InitialAgentChoices`
-- Signature147: `-_prompt_herdr_research(args: argparse.Namespace, config: InitialAgentChoices,
+- Signature148: `-_prompt_herdr_research(args: argparse.Namespace, config: InitialAgentChoices,
   discover_models: unknown) InitialAgentChoices`
-- Signature148: `-_prompt_herdr_coordinators(args: argparse.Namespace, config: InitialAgentChoices,
+- Signature149: `-_prompt_herdr_coordinators(args: argparse.Namespace, config: InitialAgentChoices,
   discover_models: unknown) InitialAgentChoices`
-- Signature149: `-_prompt_coordinator_choices(args: argparse.Namespace, config: InitialAgentChoices,
+- Signature150: `-_prompt_coordinator_choices(args: argparse.Namespace, config: InitialAgentChoices,
   discover_models: unknown, is_herdr: bool) InitialAgentChoices`
-- Signature150: `-_foreman_memory_choices(args: argparse.Namespace, config: InitialAgentChoices,
+- Signature151: `-_foreman_memory_choices(args: argparse.Namespace, config: InitialAgentChoices,
   discover_models: unknown, connection: ForgetfulConnection, is_herdr: bool) InitialAgentChoices`
-- Signature151: `-_worker_choices(args: argparse.Namespace, config: InitialAgentChoices,
+- Signature152: `-_worker_choices(args: argparse.Namespace, config: InitialAgentChoices,
   discover_models: unknown, is_herdr: bool) InitialAgentChoices`
-- Signature152: `-_complete_setup(application: InitialiseFactory, config: FactoryConfiguration,
+- Signature153: `-_complete_setup(application: InitialiseFactory, config: FactoryConfiguration,
   workspace: Path, login: bool, initial: bool) None`
-- Signature153: `-_finish_existing_setup(application: InitialiseFactory, config:
+- Signature154: `-_finish_existing_setup(application: InitialiseFactory, config:
   FactoryConfiguration, args: argparse.Namespace, workspace: Path, deadlines: DeadlinePolicy) int |
   dict`
-- Signature154: `-_discover_worker_models(harness: unknown, role: unknown, application:
+- Signature155: `-_discover_worker_models(harness: unknown, role: unknown, application:
   InitialiseFactory, args: argparse.Namespace, workspace: Path, state: _InitialSetupState, is_herdr:
   bool, ensure_harness: unknown) unknown`
-- Signature155: `-_validate_initial_model(application: InitialiseFactory, args: argparse.Namespace,
+- Signature156: `-_validate_initial_model(application: InitialiseFactory, args: argparse.Namespace,
   choices: InitialAgentChoices, home: str | None, workspace: Path, state: _InitialSetupState,
   is_herdr: bool) FactoryConfiguration`
-- Signature156: `-_finalize_initial_setup(application: InitialiseFactory, args: argparse.Namespace,
+- Signature157: `-_finalize_initial_setup(application: InitialiseFactory, args: argparse.Namespace,
   config: FactoryConfiguration, workspace: Path, deadlines: DeadlinePolicy, memory_enabled: bool)
   int | dict`
-- Signature157: `-_start_initial_setup(application: InitialiseFactory, args: argparse.Namespace,
+- Signature158: `-_start_initial_setup(application: InitialiseFactory, args: argparse.Namespace,
   workspace: Path, paths: list[Path] | None, deadlines: DeadlinePolicy, runtime: RuntimeSettings |
   None, harnesses_holder: list[str | None] | None) int | dict`
-- Signature158: `-_initialise_locked(args: argparse.Namespace, workspace: Path, deadlines:
+- Signature159: `-_initialise_locked(args: argparse.Namespace, workspace: Path, deadlines:
   DeadlinePolicy) int | dict | str`
-- Signature159: `-_launch_setup_foreman(application: unknown, config: unknown, workspace: unknown,
+- Signature160: `-_launch_setup_foreman(application: unknown, config: unknown, workspace: unknown,
   args: unknown, deadlines: unknown) unknown`
-- Signature160: `-_refresh_role_runtime(workspace: Path, is_herdr: bool, no_install: bool,
+- Signature161: `-_refresh_role_runtime(workspace: Path, is_herdr: bool, no_install: bool,
   term_grace: float) None`
-- Signature161: `+update_resources(args: argparse.Namespace, workspace: Path, deadlines:
+- Signature162: `+update_resources(args: argparse.Namespace, workspace: Path, deadlines:
   DeadlinePolicy) None`
-- Signature162: `-__init__(code: str, diagnostic: str, plan_id: int | None, plan_ids: tuple[int,
+- Signature163: `-__init__(code: str, diagnostic: str, plan_id: int | None, plan_ids: tuple[int,
   ...] | None, task_ids: tuple[int, ...] | None, candidate_task_ids: tuple[int, ...] | None, paths:
   tuple[str, ...], cause: str | None) unknown`
-- Signature163: `+send(subject: str, error: FactoryError, scope: str, code: str, retry: str,
+- Signature164: `+send(subject: str, error: FactoryError, scope: str, code: str, retry: str,
   identities: unknown) None`
-- Signature164: `-__init__(records: FactoryRecords, worktrees: Worktrees, receipts: CleanupReceipts,
+- Signature165: `-__init__(records: FactoryRecords, worktrees: Worktrees, receipts: CleanupReceipts,
   ticketing: Ticketing) unknown`
-- Signature165: `-_finish_plans(done: list[CompletedWork], references: dict[str, set[int]], alerts:
+- Signature166: `-_finish_plans(done: list[CompletedWork], references: dict[str, set[int]], alerts:
   WatcherAlerts) bool`
-- Signature166: `-_claim_indexes(inventory: list[dict], plans: list[dict], tasks: dict[int,
+- Signature167: `-_claim_indexes(inventory: list[dict], plans: list[dict], tasks: dict[int,
   list[dict]], identities: dict[str, str], alerts: WatcherAlerts) tuple[dict, dict] | None`
-- Signature167: `-_dispose(work: CompletedWork, mapping: dict, claims: dict, references: dict,
+- Signature168: `-_dispose(work: CompletedWork, mapping: dict, claims: dict, references: dict,
   identities: dict[str, str], alerts: WatcherAlerts, report: unknown) bool`
-- Signature168: `-_mapping_identity(plan_id: int, reference: str, mapping: dict, workspace: str |
+- Signature169: `-_mapping_identity(plan_id: int, reference: str, mapping: dict, workspace: str |
   None) CleanupSet`
-- Signature169: `+agree_definition_of_done(agreement: AgreementStore, config: FactoryConfiguration,
+- Signature170: `+agree_definition_of_done(agreement: AgreementStore, config: FactoryConfiguration,
   ask: Callable[[str], str], say: Callable[[str], None]) bool`
-- Signature170: `-__init__(planning: PlanStore, workspace: Path, config: FactoryConfiguration,
+- Signature171: `-__init__(planning: PlanStore, workspace: Path, config: FactoryConfiguration,
   repositories: LocalRepositories, forge: Forge, ticketing: Ticketing) unknown`
-- Signature171: `-__init__(tracking: Ticketing, storage: ConfigurationStore, repositories:
+- Signature172: `-__init__(tracking: Ticketing, storage: ConfigurationStore, repositories:
   LocalRepositories, forge: Forge, team: AgentTeam, planning: PlanningSetup, tools:
   Callable[[ForgetfulConnection], Sequence[ToolInstaller]]) unknown`
-- Signature172: `+prepare_foreman(connection: ForgetfulConnection, install: Callable[[list[str]],
+- Signature173: `+prepare_foreman(connection: ForgetfulConnection, install: Callable[[list[str]],
   None], confirm: Callable[[str, str], bool]) None`
-- Signature173: `-__init__(planning: PlanStore, worktrees: Worktrees, workspace: Path, config:
+- Signature174: `-__init__(planning: PlanStore, worktrees: Worktrees, workspace: Path, config:
   FactoryConfiguration, repositories: LocalRepositories, forge: Forge, ticketing: Ticketing)
   unknown`
-- Signature174: `-_setup_ownership(plan_id: int, issue: Ticket, context: dict, initial_mappings:
+- Signature175: `-_setup_ownership(plan_id: int, issue: Ticket, context: dict, initial_mappings:
   list[dict]) tuple[list[dict], list[dict]]`
-- Signature175: `-_create_ownership(plan_id: int, external_ref: str, context: dict, mappings:
+- Signature176: `-_create_ownership(plan_id: int, external_ref: str, context: dict, mappings:
   list[dict]) list[dict]`
-- Signature176: `-_validate_recovery_candidates(owners: list[dict], current_ids: tuple[int, ...],
+- Signature177: `-_validate_recovery_candidates(owners: list[dict], current_ids: tuple[int, ...],
   known_ids: tuple[int, ...] | None) None`
-- Signature177: `-_ensure_validated_mapping(repository: RepositoryReference, mapping: dict,
+- Signature178: `-_ensure_validated_mapping(repository: RepositoryReference, mapping: dict,
   recorded: bool) None`
-- Signature178: `-__init__(lease: WatchLease, owner: PersistentForeman, channel: Channel, prepare:
+- Signature179: `-__init__(lease: WatchLease, owner: PersistentForeman, channel: Channel, prepare:
   Callable[[], Launch]) unknown`
-- Signature179: `-__init__(tracking: Ticketing, terminal: ForemanTerminal, scaffold: ScaffoldIssue,
+- Signature180: `-__init__(tracking: Ticketing, terminal: ForemanTerminal, scaffold: ScaffoldIssue,
   cleanup: CleanupCompleted, chat: ChatChannel | None, chat_interval: float) unknown`
-- Signature180: `+run(config: FactoryConfiguration, workspace: Path, interval: float,
+- Signature181: `+run(config: FactoryConfiguration, workspace: Path, interval: float,
   choose_existing: Callable[[], bool], report: Callable[[str], None], report_error: Callable[[str,
   BaseException | None], None]) None`
-- Signature181: `-_watch(config: FactoryConfiguration, interval: float, existing: bool, report:
+- Signature182: `-_watch(config: FactoryConfiguration, interval: float, existing: bool, report:
   Callable[[str], None], report_error: Callable[[str, BaseException | None], None]) None`
-- Signature182: `-_remember_inventory_candidate(reference: str, plan_ids: list[int], state:
+- Signature183: `-_remember_inventory_candidate(reference: str, plan_ids: list[int], state:
   _WatchState, alerts: WatcherAlerts) None`
-- Signature183: `-_recover_work(subject: str, work: BlockedWork, state: _WatchState, alerts:
+- Signature184: `-_recover_work(subject: str, work: BlockedWork, state: _WatchState, alerts:
   WatcherAlerts, report: Callable[[str], None]) _WorkAction`
-- Signature184: `-_handle_recovery_repository_problem(work: BlockedWork, error: RepositoryProblem,
+- Signature185: `-_handle_recovery_repository_problem(work: BlockedWork, error: RepositoryProblem,
   state: _WatchState, alerts: WatcherAlerts) None`
-- Signature185: `-_handle_recovery_read_problem(work: BlockedWork, error: ScaffoldReadProblem,
+- Signature186: `-_handle_recovery_read_problem(work: BlockedWork, error: ScaffoldReadProblem,
   alerts: WatcherAlerts) None`
-- Signature186: `-_complete_recovery(subject: str, work: BlockedWork, result: tuple[Ticket, dict] |
+- Signature187: `-_complete_recovery(subject: str, work: BlockedWork, result: tuple[Ticket, dict] |
   None, state: _WatchState, alerts: WatcherAlerts, report: Callable[[str], None]) None`
-- Signature187: `-_read_sources(sources: tuple[TicketSource, ...], config: FactoryConfiguration,
+- Signature188: `-_read_sources(sources: tuple[TicketSource, ...], config: FactoryConfiguration,
   existing: bool, state: _WatchState, alerts: WatcherAlerts, report: Callable[[str], None])
   dict[TicketSource, tuple[Ticket, ...]]`
-- Signature188: `-_process_sources(current: dict[TicketSource, tuple[Ticket, ...]], config:
+- Signature189: `-_process_sources(current: dict[TicketSource, tuple[Ticket, ...]], config:
   FactoryConfiguration, state: _WatchState, attempted: set[str], alerts: WatcherAlerts, report:
   Callable[[str], None]) bool`
-- Signature189: `-_process_source(source: TicketSource, issues: tuple[Ticket, ...], repository:
+- Signature190: `-_process_source(source: TicketSource, issues: tuple[Ticket, ...], repository:
   RepositoryReference, state: _WatchState, attempted: set[str], alerts: WatcherAlerts, report:
   Callable[[str], None]) bool`
-- Signature190: `-_baseline_source(source: TicketSource, issues: tuple[Ticket, ...], state:
+- Signature191: `-_baseline_source(source: TicketSource, issues: tuple[Ticket, ...], state:
   _WatchState, report: Callable[[str], None]) None`
-- Signature191: `-_repository_for_source(config: FactoryConfiguration, source: TicketSource)
+- Signature192: `-_repository_for_source(config: FactoryConfiguration, source: TicketSource)
   RepositoryReference`
-- Signature192: `-_include_pending_lookups(source: TicketSource, current: dict[str, Ticket],
+- Signature193: `-_include_pending_lookups(source: TicketSource, current: dict[str, Ticket],
   pending_lookup: dict[str, Ticket]) None`
-- Signature193: `-_process_issues(issues: tuple[Ticket, ...], eligible: set[str], repository:
+- Signature194: `-_process_issues(issues: tuple[Ticket, ...], eligible: set[str], repository:
   RepositoryReference, state: _WatchState, attempted: set[str], alerts: WatcherAlerts, report:
   Callable[[str], None]) bool`
-- Signature194: `-_process_issue(issue: Ticket, eligible: set[str], repository: RepositoryReference,
+- Signature195: `-_process_issue(issue: Ticket, eligible: set[str], repository: RepositoryReference,
   state: _WatchState, alerts: WatcherAlerts, report: Callable[[str], None]) _WorkAction`
-- Signature195: `-_handle_intake_repository_problem(issue: Ticket, repository: RepositoryReference,
+- Signature196: `-_handle_intake_repository_problem(issue: Ticket, repository: RepositoryReference,
   error: RepositoryProblem, state: _WatchState, alerts: WatcherAlerts) None`
-- Signature196: `-_handle_intake_read_problem(issue: Ticket, error: ScaffoldReadProblem, state:
+- Signature197: `-_handle_intake_read_problem(issue: Ticket, error: ScaffoldReadProblem, state:
   _WatchState, alerts: WatcherAlerts) None`
-- Signature197: `-_handle_intake_scaffold_problem(issue: Ticket, error: ScaffoldProblem, state:
+- Signature198: `-_handle_intake_scaffold_problem(issue: Ticket, error: ScaffoldProblem, state:
   _WatchState, alerts: WatcherAlerts) None`
-- Signature198: `-_complete_intake(issue: Ticket, scaffold: dict | None, work: BlockedWork | None,
+- Signature199: `-_complete_intake(issue: Ticket, scaffold: dict | None, work: BlockedWork | None,
   state: _WatchState, alerts: WatcherAlerts, report: Callable[[str], None]) None`
-- Signature199: `-_submit(issue: Ticket, scaffold: dict | None, seen: dict[str, str], report:
+- Signature200: `-_submit(issue: Ticket, scaffold: dict | None, seen: dict[str, str], report:
   Callable[[str], None], recovered: bool) None`
-- Signature200: `-_read_issues(source: TicketSource, config: FactoryConfiguration, state:
+- Signature201: `-_read_issues(source: TicketSource, config: FactoryConfiguration, state:
   _WatchState, alerts: WatcherAlerts, report: Callable[[str], None]) tuple[Ticket, ...] | None`
-- Signature201: `-__init__(plain: Callable[[], dict | None], owner: PersistentForeman, storage:
+- Signature202: `-__init__(plain: Callable[[], dict | None], owner: PersistentForeman, storage:
   ConfigurationStore, team: AgentTeam) unknown`
-- Signature202: `+role_environment(workspace: Path, connection: ForgetfulConnection, pi_home: str |
+- Signature203: `+role_environment(workspace: Path, connection: ForgetfulConnection, pi_home: str |
   None, hidden: Iterable[str]) dict[str, str]`
-- Signature203: `-__init__(workspace: Path, connection: ForgetfulConnection, execution_enabled:
+- Signature204: `-__init__(workspace: Path, connection: ForgetfulConnection, execution_enabled:
   bool, term_grace: float) unknown`
-- Signature204: `+run_install(args: list[str], cwd: Path, term_grace: float, interactive: bool,
+- Signature205: `+run_install(args: list[str], cwd: Path, term_grace: float, interactive: bool,
   extra_env: dict[str, str] | None) str`
-- Signature205: `+run_owned(args: list[str], cwd: Path, env: dict[str, str], login: bool, timeout:
+- Signature206: `+run_owned(args: list[str], cwd: Path, env: dict[str, str], login: bool, timeout:
   float | None, term_grace: float) str`
-- Signature206: `-_validate_registered_worktree(root: Path, target: Path, branch: str, path: str,
+- Signature207: `-_validate_registered_worktree(root: Path, target: Path, branch: str, path: str,
   match: dict) None`
-- Signature207: `-_disposal_state(repository: str, branch: str, path: str, remote: str,
+- Signature208: `-_disposal_state(repository: str, branch: str, path: str, remote: str,
   target_branch: str) tuple[Path, Path, dict | None]`
 
 ## Extraction warnings

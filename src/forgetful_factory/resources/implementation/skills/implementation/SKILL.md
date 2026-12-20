@@ -42,5 +42,7 @@ Respect required approval/tool controls; do not self-approve escalations or bypa
 Do not approve or merge PRs. The feature-owner arranges independent review and controls merge.
 Do not use Forgetful, claim tasks, coordinate other workers or remove worktrees. The feature-owner
 owns those actions and task transitions. Return questions and blockers with task IDs; preserve
-changes and evidence. Permission failures are blockers, not permission to escalate.
-Resources and prompt instructions are not a security sandbox.
+changes and evidence. On `herdr`, reporting completion, questions, or blockers back to your parent
+terminal with `hc send` is always permitted and expected despite `can_delegate=false`. Permission
+failures are blockers, not permission to escalate. Resources and prompt instructions are not a
+security sandbox.

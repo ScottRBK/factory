@@ -343,7 +343,7 @@ Paths below are relative to `src/forgetful_factory/`:
   `runtime_install.py`). `tmux`/AgentShell: `agents/adapters/agentshell/` (`controller.py`,
   `owner.py`, `owner_client.py`, `terminal.py`, `borrowed_terminal.py`, `tmux_host.py`).
   `herdr`: `agents/adapters/herdr/` (`client.py` (`HerdrClient` 221), `terminal.py` (line 42),
-  `owner.py` (`HerdrForemanOwner` 143, `HerdrOwnerDaemon` 179), `launcher.py` (`launch_role` 2357),
+  `owner.py` (`HerdrForemanOwner` 143, `HerdrOwnerDaemon` 179), `launcher.py` (`launch_role` 2423),
   `agy_compaction.py` (`AgyPtyCompactionState` 39, `maybe_signal_compaction` 229),
   `cli_install.py` (`HarnessCliInstall` 29), `model_catalog.py`, `supervision.py`).
   Runtime & channels: `runtime/ports.py`, `runtime/model.py` (`RuntimeSettings` line 11),
@@ -366,7 +366,7 @@ Paths below are relative to `src/forgetful_factory/`:
 ## Using the detailed map
 The generated [Mycelium map](assets/mycelium_class_diagram.md) is supporting detail. Do not load
 it in full by default. Mycelium 0.5.0 refreshed the current source map with `--detail full`;
-tests are excluded with `--tests exclude --test-path tests` (178 boxes, 7385 test calls removed,
+tests are excluded with `--tests exclude --test-path tests` (178 boxes, 7401 test calls removed,
 152 type relationships removed). The refresh ran the cached 0.5.0 exporter offline without
 installs, and repeat export matches byte-for-byte. Bundled archives are not expanded.
 
