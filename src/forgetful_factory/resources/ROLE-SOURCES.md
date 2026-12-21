@@ -24,7 +24,7 @@ Reviewed sources:
 - ScottRBK/pi-hide-tools-extension, commit `a811fd2a2fcdb2ab94bf11b4ce4d6c0c9e210029`
   (package 0.1.0). Imports Node built-ins and Pi-provided modules. No installer or network calls.
   No upstream license file was present. Source remains attributed to Scott's repository.
-- ScottRBK/pi-forgetful-extension, base `aee0628a6ce1b6af54638edfe29e6e906cf51b8f`, with
+- ScottRBK/pi-forgetful-extension, base `86276aa1878ecd68543c488cb0a043e832345697`, with
   local patch `8c4c78b39224a0645ffc3504eabc42d5885a4f8e485d657b6c156b2c9200e6a5`. The patch
   hash is the SHA-256 of `git diff --cached --full-index --binary` in a checkout of the base after
   copying in the 42 bundled files and running `git add -A`. See the refreshes below.
@@ -99,6 +99,50 @@ mode. Local checks need an already provisioned model cache. Review and prepare m
 5. Rebuild the zip (sorted names, deflate, 2026-01-01 timestamps, mode 0600). Update the manifest
    revision, patch hash and file hashes. Append every new hash to the history file.
 6. Run the full suite and `update --dry-run` against real factories. Record the evidence here.
+
+## 2026-12-21 pi-forgetful refresh
+
+Moved from base `aee0628` to `86276aa`, two upstream commits on `main` by Scott, unsigned.
+`8a69aff` changes runtime code; `86276aa` changes one test fixture only. Both passed the GitHub
+Actions `Check` workflow (runs `50786657943` and `50789907198`). The runtime closure stays at 42
+files (`41` TypeScript modules plus `package.json`) with the same external imports. Three files
+change: `src/model-context.ts`, `src/model.ts` and `src/queue.ts`. `package.json`, the npm lock,
+`agentshell` and `hide-tools` bytes are unchanged.
+
+The change limits the size of private-task compaction summaries:
+
+- Summary budget: compaction prompts ask for a summary under a target size (20% of the summary
+  reply allowance, at most 2,000 tokens). When the earlier summary is larger than the trigger
+  (40% of the allowance, at most 4,000 tokens), the task first asks the same memory model to
+  condense that summary in place, with no new records. The result must be below the trigger or at
+  most 75% of the old size, and the context must get smaller. If not, the step fails and no
+  records are clipped.
+- Durable reuse: the capture queue accepts a shorter summary at the same history boundary. It
+  records SHA-256 digests of the replaced summary texts (`replacedSummaryDigests`, at most 16) in
+  the existing snapshot store. Older work still cannot replace a newer summary on the same path.
+- Settings check: a `reserveTokens` value of 1 is now refused, because the summary reply
+  allowance is 80% of it.
+
+Runtime review: no new external imports, processes, network origins, file writes or environment
+reads. The condense step uses the existing memory-model call and sends only the earlier summary,
+which is already derived from the same evidence. The digests use `createHash` from `node:crypto`,
+which `queue.ts` already imported.
+
+The old patch hash reproduced from the bundled files against `aee0628` and applied to `86276aa`
+with `git apply --3way` and no conflicts. The patch touches none of the three changed files, so
+the rebuilt patch is byte-identical and its hash is unchanged.
+
+Validation: strict `tsc --noEmit`, with `factory.ts` added to the project's include list, passes.
+Upstream's 1,421 tests give the same result on the patched and plain trees: 1,036 pass, 0 fail,
+385 skipped. Dev dependencies came from Scott's checkout at `86276aa`, whose package files match
+that commit; nothing was installed. Upstream's architecture script reports the same single
+`factory.ts` inventory entry (`17` reviewed legacy edges). Run it with a copied `node_modules`:
+through a symlink it reports a false `src/capture.ts` edge on both trees. The zip builder
+reproduced the old `274,088`-byte zip byte for byte before the swap; the new zip is `276,542`
+bytes. The manifest, history and zip agree for all 57 files. Factory's full suite passes (`1,048`
+passed, `15` skipped). Read-only `update --dry-run` plans `0` changes on the current `herdr`
+factories, and `1` addition plus `8` replacements (`0` edited) on two `tmux` factory snapshots.
+The snapshots are the pre-herdr backups of 2026-12-08; their files match the `c215c01` manifest.
 
 ## 2026-12-10 pi-forgetful refresh
 

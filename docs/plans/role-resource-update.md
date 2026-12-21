@@ -160,6 +160,14 @@ hiding, spinners, mouse controls, `[Active]`/`[All]` filtering and concurrent/ca
 One bundled file is added (`src/adapters/pi/planning-render.ts`) and five changed; the Factory
 patch applied without conflicts. The audit and evidence are in [ROLE-SOURCES.md][refresh-aee].
 
+### pi-forgetful `86276aa`
+
+The bundle moved to upstream `86276aa`. Private-task compaction now keeps its summary small: it
+asks for a summary under a target size, and condenses an oversized earlier summary in place before
+it adds new records. The capture queue can then replace a cached summary with the shorter one at
+the same boundary. Three bundled files changed; the Factory patch applied without conflicts and
+its hash is unchanged. The audit and evidence are in [ROLE-SOURCES.md][refresh-862].
+
 ## Not done
 
 - Hosted CI for the exact commit.
@@ -183,3 +191,5 @@ patch applied without conflicts. The audit and evidence are in [ROLE-SOURCES.md]
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-12-06-pi-forgetful-refresh
 [refresh-aee]:
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-12-10-pi-forgetful-refresh
+[refresh-862]:
+  ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-12-21-pi-forgetful-refresh
