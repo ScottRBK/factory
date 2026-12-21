@@ -28,8 +28,8 @@
   },
   "pi-forgetful": {
     "repository": "git@github.com:ScottRBK/pi-forgetful-extension.git",
-    "revision": "86276aa1878ecd68543c488cb0a043e832345697",
-    "local_patch_sha256": "8c4c78b39224a0645ffc3504eabc42d5885a4f8e485d657b6c156b2c9200e6a5",
+    "revision": "30d929ef91c2c1e2b613fad0f9ea2082936ffe9e",
+    "local_patch_sha256": "b1d7e82ba332e09cc503ceff6e797c1f1ab4ed6b5f8297ed9afd8bbd3987660e",
     "distribution": "Authorized internal use only; no upstream license grant",
     "files": {
       "index.ts": "2202bfe1be97b9d58f381d712bd7ddbeb21459a4b18280012aebe0fcf3a8acc0",
@@ -48,7 +48,7 @@
       "src/capture-feedback.ts": "b71541a7e673a47669702f777575be4987481737fe53c22b7936c49f24c2f1e4",
       "src/capture-links.ts": "1fece3d63b76a3c9a0c39d7da17aaad04caa3f8b72a903b348508f976631bf43",
       "src/capture-merge.ts": "a6648a5999e72c5fd6cd2cf9ae90148334817611cc81ee3517518102b9219ed9",
-      "src/capture.ts": "d6ef955eccbf2380c177df0276bd959ea6f5b1ecb1a8b6b12ad0e25b8f665997",
+      "src/capture.ts": "fffa32173d27aeb4bce7f7b6fece197b02575f8f45d5a98f666ed69bea8d08c0",
       "src/concurrency.ts": "42a31beb15c5d7933336cacdf520f293fb9f5a50f0d0e139294e19dd1df93272",
       "src/config.ts": "48cc93599a367e05154cf2984960e0c7f3c72ffbb6c5d16abe8920fe2ca8807b",
       "src/contracts.ts": "d97595032c3a1633a8b5cadabad3a7dacfe6807eaa22705a89c5055e03795764",

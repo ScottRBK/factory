@@ -24,8 +24,8 @@ Reviewed sources:
 - ScottRBK/pi-hide-tools-extension, commit `a811fd2a2fcdb2ab94bf11b4ce4d6c0c9e210029`
   (package 0.1.0). Imports Node built-ins and Pi-provided modules. No installer or network calls.
   No upstream license file was present. Source remains attributed to Scott's repository.
-- ScottRBK/pi-forgetful-extension, base `86276aa1878ecd68543c488cb0a043e832345697`, with
-  local patch `8c4c78b39224a0645ffc3504eabc42d5885a4f8e485d657b6c156b2c9200e6a5`. The patch
+- ScottRBK/pi-forgetful-extension, base `30d929ef91c2c1e2b613fad0f9ea2082936ffe9e`, with
+  local patch `b1d7e82ba332e09cc503ceff6e797c1f1ab4ed6b5f8297ed9afd8bbd3987660e`. The patch
   hash is the SHA-256 of `git diff --cached --full-index --binary` in a checkout of the base after
   copying in the 42 bundled files and running `git add -A`. See the refreshes below.
   The original 40-file runtime closure was independently approved for inert internal inclusion.
@@ -99,6 +99,46 @@ mode. Local checks need an already provisioned model cache. Review and prepare m
 5. Rebuild the zip (sorted names, deflate, 2026-01-01 timestamps, mode 0600). Update the manifest
    revision, patch hash and file hashes. Append every new hash to the history file.
 6. Run the full suite and `update --dry-run` against real factories. Record the evidence here.
+
+## 2026-12-21 pi-forgetful refresh (`30d929e`)
+
+The second refresh of the day. Moved from base `86276aa` to `30d929e`, one upstream commit on
+`main` by Scott, unsigned. It passed the GitHub Actions `Check` workflow (run `50795039053`).
+The runtime closure stays at 42 files with the same external imports. Only `src/capture.ts`
+changes. `package.json`, the npm lock, `agentshell` and `hide-tools` bytes are unchanged.
+
+The change makes the capture candidate format strict:
+
+- Memory candidates: a candidate that is not `kind:maintenance` must have all five keys `title`,
+  `content`, `context`, `keywords` and `tags`, and must not have `searchDescription`. The error
+  names the missing keys. The Forgetful server still checks the values and their lengths.
+- Maintenance-only items: `kind:maintenance` still needs a nonblank `searchDescription`. A
+  `create` or `supersede` decision on such an item without the five memory keys is refused; the
+  error tells the model to retire, merge, skip, escalate or send a full memory candidate.
+- Overlap search: the query now comes from `overlapSearchQuery`. Maintenance items search by
+  `searchDescription`; memory candidates search by title and content, with context.
+- Corrections: the merge-correction check tests for the same five keys and names the missing
+  ones. The correction prompt asks the model to fix all errors in one submission.
+- Tool and field descriptions say which fields belong to which kind.
+
+Runtime review: the change is validation and prompt text only. There are no new imports,
+processes, network origins, file writes, environment reads or log output.
+
+The patch hash `8c4c78b3…` reproduced from the bundled files against `86276aa`. The patch applied
+to `30d929e` with `git apply --3way` and no conflicts. The patch also changes `src/capture.ts`
+(fixed project option, `getProject` read wrapper, fixed destination check), but away from the
+upstream change. The rebuilt patch differs only in that file's blob IDs and hunk line numbers, so
+the patch hash changes to `b1d7e82b…`.
+
+Validation: strict `tsc --noEmit`, with `factory.ts` added to the include list, passes. Upstream's
+1,428 tests give the same result on the patched and plain trees: 1,042 pass, 0 fail, 386 skipped.
+Dev dependencies were copied from Scott's checkout at `30d929e`, whose package files match that
+commit; nothing was installed. The architecture script reports the same single `factory.ts`
+inventory entry (`17` reviewed legacy edges). The zip builder reproduced the old `276,542`-byte
+zip byte for byte; the new zip is `277,429` bytes. The manifest, history and zip agree for all 57
+files. Factory's full suite passes (`1,048` passed, `15` skipped). Read-only
+`update --dry-run` plans `0` changes on the current `herdr` factories, and `1` addition plus
+`9` replacements (`0` edited) on the two `tmux` factory snapshots from the previous refresh.
 
 ## 2026-12-21 pi-forgetful refresh
 

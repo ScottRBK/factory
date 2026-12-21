@@ -168,6 +168,14 @@ it adds new records. The capture queue can then replace a cached summary with th
 the same boundary. Three bundled files changed; the Factory patch applied without conflicts and
 its hash is unchanged. The audit and evidence are in [ROLE-SOURCES.md][refresh-862].
 
+### pi-forgetful `30d929e`
+
+The bundle moved to upstream `30d929e`. Capture now refuses a memory candidate that leaves out
+`title`, `content`, `context`, `keywords` or `tags`, or that sets `searchDescription`. It also
+refuses a create or supersede from a maintenance-only item that has no memory fields. Only
+`src/capture.ts` changed. The Factory patch applied without conflicts; its hash changed because
+the patch also touches that file. The audit and evidence are in [ROLE-SOURCES.md][refresh-30d].
+
 ## Not done
 
 - Hosted CI for the exact commit.
@@ -193,3 +201,5 @@ its hash is unchanged. The audit and evidence are in [ROLE-SOURCES.md][refresh-8
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-12-10-pi-forgetful-refresh
 [refresh-862]:
   ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-12-21-pi-forgetful-refresh
+[refresh-30d]:
+  ../../src/forgetful_factory/resources/ROLE-SOURCES.md#2026-12-21-pi-forgetful-refresh-30d929e
